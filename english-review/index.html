@@ -48,7 +48,7 @@ input#ans:focus{border-color:var(--brand);box-shadow:0 0 0 3px #dbeafe}
 .row label{font-size:14px}
 select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;background:#fff;font-family:inherit}
 .big{width:100%;margin-top:18px;border:0;border-radius:14px;padding:17px;font-size:17px;font-weight:700;background:var(--brand);color:#fff;font-family:inherit;cursor:pointer}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:16px 0}
 .st{background:#fff;border-radius:14px;padding:14px 10px;text-align:center;box-shadow:0 4px 14px rgba(15,23,42,.05)}
 .st b{display:block;font-size:24px;line-height:1.1}
 .st span{font-size:12px;color:var(--sub)}
@@ -66,7 +66,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
   'use strict';
   var DATA = window.DATA || [];
   var app = document.getElementById('app');
-  var S = {pool:[],quick:[],recheck:[],fill:[],known:[],mastered:[],step:0,mode:'',cur:null,lock:false,tid:null,tick:null,cfg:{gap:5,ms:3000},lastWrong:0};
+  var S = {pool:[],quick:[],recheck:[],fill:[],known:[],mastered:[],missed:{},step:0,mode:'',cur:null,opts:[],lock:false,tid:null,tick:null,cfg:{gap:5,ms:3000},lastWrong:0};
 
   function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
   function norm(s){return (s==null?'':String(s)).toLowerCase().replace(/[\s\u3000]/g,'').replace(/[，,。.；;、:：!！?？"“”‘’'`（）()\[\]【】<>《》…—\-－~～\/\\|·]/g,'');}
@@ -90,7 +90,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
   function clearT(){ if(S.tid){clearTimeout(S.tid);S.tid=null;} if(S.tick){clearInterval(S.tick);S.tick=null;} }
 
   function renderStart(){
-    S.pool=[];S.quick=[];S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.step=0;
+    S.pool=[];S.quick=[];S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.missed={};S.step=0;
     var u1=DATA.filter(function(x){return x.u===1}).length;
     var u2=DATA.filter(function(x){return x.u===2}).length;
     var u3=DATA.filter(function(x){return x.u===3}).length;
@@ -128,7 +128,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
       });
       if(!pool.length) pool=DATA.slice();
       shuffle(pool);
-      S.pool=pool;S.quick=pool.slice();S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.step=0;
+      S.pool=pool;S.quick=pool.slice();S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.missed={};S.step=0;
       next();
     });
   }
@@ -224,6 +224,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
       if(S.opts[idx] && S.opts[idx].ok) btns[i].classList.add('ok');
     }
     S.recheck.push(cur);
+    S.missed[cur.w]=cur;
     S.step++;
     var box=document.createElement('div');
     box.className='fb no';
@@ -253,6 +254,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
 
   function failQuick(item){
     S.recheck.push(item);
+    S.missed[item.w]=item;
     S.step++;
     var box=document.createElement('div');
     box.className='fb no';
@@ -306,7 +308,7 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
         document.querySelector('.card').appendChild(box);
         setTimeout(next,800);
       }else{
-        S.recheck.push(item); S.step++;
+        S.recheck.push(item); S.missed[item.w]=item; S.step++;
         input.disabled=true;
         document.getElementById('sub').disabled=true;
         var b2=document.createElement('div'); b2.className='fb no';
@@ -348,6 +350,12 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
 
   function end(){
     var total=S.pool.length;
+    var missedList=Object.keys(S.missed).map(function(k){return S.missed[k];});
+    var missedHtml='';
+    if(missedList.length){
+      missedHtml='<div style="font-size:13px;color:#b91c1c;margin:14px 0 4px">这轮错过的词（'+missedList.length+'）</div>'+
+        '<div class="list">'+missedList.map(function(x){return '<div class="li"><span>'+x.w+'</span><em>'+x.cn+'</em></div>';}).join('')+'</div>';
+    }
     app.innerHTML='<div class="top"><div class="title">完成</div><div class="mini"></div></div>'+
       '<div class="card">'+
         '<h1 style="font-size:22px;margin:0 0 6px">这一轮复习完了</h1>'+
@@ -355,21 +363,21 @@ select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-s
         '<div class="stats">'+
           '<div class="st"><b>'+S.known.length+'</b><span>原本就会</span></div>'+
           '<div class="st"><b>'+S.mastered.length+'</b><span>本次学会</span></div>'+
+          '<div class="st"><b>'+missedList.length+'</b><span>错过</span></div>'+
           '<div class="st"><b>'+total+'</b><span>本轮总数</span></div>'+
         '</div>'+
-        '<div style="font-size:13px;color:#6b7280;margin-bottom:4px">本次学会（填空答对）</div>'+
+        missedHtml+
+        '<div style="font-size:13px;color:#6b7280;margin:14px 0 4px">本次学会（填空答对）</div>'+
         '<div class="list">'+S.mastered.map(function(x){return '<div class="li"><span>'+x.w+'</span><em>'+x.cn+'</em></div>';}).join('')+'</div>'+
-        '<button class="big" id="again">再来一轮（重练全部）</button>'+
-        '<button class="ghost" id="only">只练这次的错词</button>'+
+        '<button class="big" id="only">只练这次错的词（'+missedList.length+'）</button>'+
+        '<button class="ghost" id="again">再来一轮（重练全部）</button>'+
       '</div>';
     document.getElementById('again').addEventListener('click',renderStart);
     document.getElementById('only').addEventListener('click',function(){
-      var wrong=S.recheck.concat(S.fill.map(function(f){return f.item;}));
-      if(!wrong.length){ alert('这次没有错词，很棒！'); return; }
-      var seen={},pool=[];
-      wrong.forEach(function(x){var k=x.w;if(!seen[k]){seen[k]=1;pool.push(x);}});
+      if(!missedList.length){ alert('这次没有错词，很棒！'); return; }
+      var pool=missedList.slice();
       shuffle(pool);
-      S.pool=pool;S.quick=pool.slice();S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.step=0;
+      S.pool=pool;S.quick=pool.slice();S.recheck=[];S.fill=[];S.known=[];S.mastered=[];S.missed={};S.step=0;
       next();
     });
   }
