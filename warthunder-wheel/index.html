@@ -223,16 +223,16 @@ ul{list-style:none}
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;
 }
 .attrs li{
-  display:flex;align-items:center;gap:7px;min-width:0;
-  padding:7px 2px;border-bottom:1px dashed rgba(255,255,255,.05);
+  display:flex;align-items:flex-start;gap:7px;min-width:0;
+  padding:6px 2px;border-bottom:1px dashed rgba(255,255,255,.05);
 }
 .attrs .k{
-  flex:0 0 54px;font-size:11px;color:var(--dim2);letter-spacing:.02em;
+  flex:0 0 76px;font-size:11px;color:var(--dim2);letter-spacing:.02em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .attrs .v{
-  flex:1;min-width:0;font-size:12.5px;color:#66756d;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  flex:1;min-width:0;font-size:12px;color:#66756d;
+  line-height:1.35;overflow-wrap:anywhere;word-break:break-word;
   transition:color .25s;
 }
 .attrs li.filled .v{color:var(--ink);font-weight:600}
@@ -369,7 +369,7 @@ ul{list-style:none}
 
 @media(max-width:380px){
   .brand-txt p{display:none}
-  .attrs .k{flex-basis:54px}
+  .attrs .k{flex-basis:72px}
   .tool{padding:7px 9px}
 }
 
@@ -390,6 +390,9 @@ ul{list-style:none}
 .cv{
   color:#e8eee9;font-weight:600;text-align:right;min-width:0;
   overflow-wrap:anywhere;line-height:1.4;
+}
+@media(max-width:560px){
+  .attrs{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:360px){
   .grp-body{grid-template-columns:minmax(0,1fr)}
@@ -473,9 +476,10 @@ ul{list-style:none}
 
 <div class="toast-wrap" id="toastWrap"></div>
 
-<script>/* 战雷转盘 · 核心逻辑 v3
- * 30 轮抽取 → 47 项载具参数；约束改为「权重倾斜」，保留荒诞组合
- * 评分采用「同分房基准」：50 分 = 该 BR 的平均水平
+<script>/* 战雷转盘 · 核心逻辑 v4
+ * 动态计划：30~38 轮
+ * 新增：装甲厚度档位、多弹种（每种弹的穿深与装药都随机）、多特殊装备、多附加防护（爆反/格栅有无由抽取决定）
+ * 评分：同分房相对基准（低 BR 强车=屠杀，高 BR 弱车=挨打）
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -501,9 +505,9 @@ ul{list-style:none}
   function rand(span, R) { return span[0] + (R || defaultRng())() * (span[1] - span[0]); }
   function cloneItem(it) { var o = {}; for (var k in it) o[k] = it[k]; return o; }
 
-  /* ================= 30 个转盘 ================= */
-  var STEPS = [
-    { key: 'nation', title: '系别', sub: '哪个国家造的', items: [
+  /* ================= 轮定义库 ================= */
+  var WHEELS = {
+    nation: { title: '系别', sub: '哪个国家造的', items: [
       { id: 'ussr', label: '苏系', w: 22, color: '#c0392b', blurb: '倾斜装甲、粗犷耐用、俯角很烂' },
       { id: 'ger', label: '德系', w: 20, color: '#7d848b', blurb: '长管高速炮，精密但娇贵' },
       { id: 'usa', label: '美系', w: 18, color: '#4f7f5f', blurb: '均衡可靠，俯角优秀' },
@@ -515,7 +519,7 @@ ul{list-style:none}
       { id: 'swe', label: '瑞系', w: 2, color: '#3fa8b8', blurb: '无炮塔，脸皮厚' },
       { id: 'isr', label: '以系', w: 2, color: '#8f8f6a', blurb: '改装大师，爆反堆满' }
     ]},
-    { key: 'cls', title: '类别', sub: '它到底是个什么东西', items: [
+    cls: { title: '类别', sub: '它到底是个什么东西', items: [
       { id: 'mt', label: '中坦', w: 24, color: '#4f7a5f', blurb: '万金油主力' },
       { id: 'lt', label: '轻坦', w: 18, color: '#5f8fa8', blurb: '侦察、绕后、跑得快' },
       { id: 'ht', label: '重坦', w: 18, color: '#8a5a3b', blurb: '铁王八，慢但硬' },
@@ -525,7 +529,7 @@ ul{list-style:none}
       { id: 'spg', label: '自行火炮', w: 7, color: '#a8703b', blurb: '一炮一个小朋友' },
       { id: 'wheel', label: '轮式', w: 3, color: '#4c8f8f', blurb: '轮胎比履带省心' }
     ]},
-    { key: 'br', title: '战斗权重', sub: '系统觉得你该去哪个房间挨打', items: [
+    br: { title: '战斗权重', sub: '系统觉得你该去哪个房间挨打', items: [
       { id: 'br10', label: '1.0', br: 1.0, w: 2, color: '#4f7f9e' },
       { id: 'br20', label: '2.0', br: 2.0, w: 4, color: '#4f8f9e' },
       { id: 'br30', label: '3.0', br: 3.0, w: 7, color: '#4f9f8f' },
@@ -539,7 +543,7 @@ ul{list-style:none}
       { id: 'br110', label: '11.0', br: 11.0, w: 6, color: '#a04a5a' },
       { id: 'br120', label: '12.0', br: 12.0, w: 6, color: '#8f3f6a' }
     ]},
-    { key: 'era', title: '出厂年代', sub: '它不是这个时代的东西也无所谓', items: [
+    era: { title: '出厂年代', sub: '它不是这个时代的东西也无所谓', items: [
       { id: 'e39', label: '二战前', w: 12, color: '#7a6a4a', y: 1939, blurb: '铆接钢板与勇气' },
       { id: 'e43', label: '二战', w: 24, color: '#8a6a3a', y: 1943, blurb: '钢铁洪流的年代' },
       { id: 'e50', label: '战后', w: 20, color: '#6f8a6a', y: 1950, blurb: '喷气时代的开场' },
@@ -547,14 +551,14 @@ ul{list-style:none}
       { id: 'e90', label: '现代', w: 16, color: '#6a7f9e', y: 1990, blurb: '热成像与数据链' },
       { id: 'e20', label: '近未来', w: 4, color: '#8f6a9e', y: 2025, blurb: '无人炮塔与主动防护' }
     ]},
-    { key: 'batch', title: '生产批次', sub: '原型车还是量产的末批', items: [
+    batch: { title: '生产批次', sub: '原型车还是量产的末批', items: [
       { id: 'proto', label: '原型车', w: 12, color: '#a06a6a', fire: 1.1, armor: 0.9, mob: 1.05, blurb: '性能激进，可靠性感人' },
       { id: 'early', label: '早期型', w: 24, color: '#8a7a6a', fire: 0.96, armor: 0.95, mob: 1.0, blurb: '问题一堆，但能打' },
       { id: 'mid', label: '中期型', w: 34, color: '#7a8a6a', fire: 1.0, armor: 1.0, mob: 1.0, blurb: '最标准的量产状态' },
       { id: 'late', label: '晚期型', w: 22, color: '#6a8a7a', fire: 1.04, armor: 1.05, mob: 0.98, blurb: '修修补补，越改越重' },
       { id: 'mod', label: '战地魔改', w: 8, color: '#8a6a8a', fire: 1.06, armor: 1.12, mob: 0.92, blurb: '焊上点什么都算升级' }
     ]},
-    { key: 'caliber', title: '主炮口径', sub: '这一炮下去，安东星都要抖三抖', items: [
+    caliber: { title: '主炮口径', sub: '这一炮下去，安东星都要抖三抖', items: [
       { id: 'c20', label: '20mm', short: '20', mm: 20, w: 3, color: '#5fa8c8', aa: true, blurb: '高射炮，打人靠泼水' },
       { id: 'c27', label: '27mm', short: '27', mm: 27, w: 3, color: '#63b0b0', aa: true, blurb: '机炮口径，仅限防空' },
       { id: 'c30', label: '30mm', short: '30', mm: 30, w: 4, color: '#6fb08a', blurb: '步战与高炮常客' },
@@ -579,7 +583,7 @@ ul{list-style:none}
       { id: 'c380', label: '380mm', short: '380', mm: 380, w: 1, color: '#5a2a96', blurb: '突击虎的火箭臼炮' },
       { id: 'c455', label: '455mm', short: '455', mm: 455, w: 1, color: '#4a2aa4', blurb: '传说超大杯，安东沉默' }
     ]},
-    { key: 'barrel', title: '炮管倍径', sub: '管子越长，初速越高', items: [
+    barrel: { title: '炮管倍径', sub: '管子越长，初速越高', items: [
       { id: 'l24', label: '短管 L/24', w: 10, color: '#8a7a5a', k: 0.62, blurb: '榴弹炮，初速低但装药大' },
       { id: 'l40', label: 'L/40', w: 18, color: '#9a8a5a', k: 0.82, blurb: '中规中矩' },
       { id: 'l48', label: 'L/48', w: 22, color: '#a89a5a', k: 0.95, blurb: '二战主力长管' },
@@ -587,44 +591,92 @@ ul{list-style:none}
       { id: 'l62', label: 'L/62', w: 14, color: '#b8a86a', k: 1.12, blurb: '超长管，弹道平直' },
       { id: 'l70', label: 'L/70', w: 6, color: '#c0b07a', k: 1.2, blurb: '反坦克炮级别的长管' }
     ]},
-    { key: 'ammo', title: '主用弹药', sub: '炮口里塞的是什么', items: [
-      { id: 'ap', label: 'AP', full: '全口径穿甲弹', w: 14, color: '#6b8f9e', pen: 1.30, he: 0, blurb: '老实靠动能砸穿' },
-      { id: 'aphe', label: 'APHE', full: '穿甲爆破弹', w: 18, color: '#5e8f8a', pen: 1.60, he: 0.16, blurb: '钻进去再炸，后效极佳' },
-      { id: 'apcr', label: 'APCR', full: '硬芯穿甲弹', w: 10, color: '#7b9e6f', pen: 1.85, he: 0, blurb: '钨芯，斜穿拉胯' },
-      { id: 'apds', label: 'APDS', full: '脱壳穿甲弹', w: 9, color: '#8fa85e', pen: 2.60, he: 0, blurb: '高速弹芯，弹道平直' },
-      { id: 'apfsds', label: 'APFSDS', full: '尾翼稳定脱壳穿甲弹', w: 12, color: '#b0a04a', pen: 3.60, he: 0, blurb: '钢针，现代坦克标配' },
-      { id: 'heat', label: 'HEAT', full: '破甲弹', w: 9, color: '#c0883f', pen: 3.00, he: 1.4, blurb: '金属射流，不吃距离' },
-      { id: 'heatfs', label: 'HEAT-FS', full: '尾翼稳定破甲弹', w: 7, color: '#c07a3f', pen: 3.20, he: 1.3, blurb: '破甲 + 尾翼，更准' },
-      { id: 'hesh', label: 'HESH', full: '碎甲弹', w: 5, color: '#b0603f', pen: 1.20, he: 4.0, blurb: '糊在装甲上炸' },
-      { id: 'he', label: 'HE', full: '高爆弹', w: 10, color: '#a8503f', pen: 0.38, he: 2.6, blurb: '超压杀人，不需击穿' },
-      { id: 'atgm', label: 'ATGM', full: '反坦克导弹', w: 4, color: '#8c3f5f', pen: 5.00, he: 2.2, blurb: '炮射导弹，指哪打哪' }
+
+    /* ---------- 弹药体系 ---------- */
+    ammoKit: { title: '弹药携带量', sub: '这车一共带几种弹', items: [
+      { id: 'k2', label: '2 种弹药', n: 2, w: 36, color: '#6f8f8a', blurb: '主弹 + 一种副弹' },
+      { id: 'k3', label: '3 种弹药', n: 3, w: 34, color: '#6a8f9a', blurb: '应对各种目标' },
+      { id: 'k4', label: '4 种弹药', n: 4, w: 22, color: '#5f7fa8', blurb: '弹药库搬家' },
+      { id: 'k5', label: '5 种弹药', n: 5, w: 8, color: '#5f6fa8', blurb: '全弹种收藏家（少见）' }
     ]},
-    { key: 'ammo2', title: '副弹种', sub: '除了主弹还带什么', items: [
-      { id: 'none', label: '仅一种弹', w: 20, color: '#6f7d76', blurb: '专心一种弹' },
-      { id: 'aphe', label: '装药弹', w: 22, color: '#5e8f8a', pen: 1.60, he: 0.16, blurb: '打侧面后效好' },
-      { id: 'heat', label: '破甲弹', w: 20, color: '#c0883f', pen: 3.00, he: 1.4, blurb: '对付重甲' },
-      { id: 'he', label: '高爆弹', w: 20, color: '#a8503f', pen: 0.38, he: 2.6, blurb: '打脆皮与敞篷' },
-      { id: 'hesh', label: '碎甲弹', w: 10, color: '#b0603f', pen: 1.20, he: 4.0, blurb: '英系传统艺能' },
-      { id: 'apcr', label: '硬芯弹', w: 8, color: '#7b9e6f', pen: 1.85, he: 0, blurb: '垂直穿深更高' }
+    ammo: { title: '弹药', sub: '炮口里塞的是什么', items: [
+      { id: 'ap', label: 'AP', full: '全口径穿甲弹', w: 12, color: '#6b8f9e', penK: 1.15, he: 0, cap: 470,
+        models: ['M77 风帽穿甲弹', 'BR-350A 穿甲弹', 'PzGr 39 穿甲弹', 'Shot Mk.1 穿甲弹'], blurb: '老实靠动能砸穿' },
+      { id: 'aphe', label: 'APHE', full: '穿甲爆破弹', w: 16, color: '#5e8f8a', penK: 1.42, he: 0.16, cap: 470,
+        models: ['BR-350B 穿甲爆破弹', 'PzGr 39/42 穿爆弹', 'M61 穿爆弹', 'Type 95 穿爆弹'], blurb: '钻进去再炸，后效极佳' },
+      { id: 'apcr', label: 'APCR', full: '硬芯穿甲弹', w: 8, color: '#7b9e6f', penK: 1.78, he: 0, cap: 520,
+        models: ['BR-365P 硬芯弹', 'PzGr 40 钨芯弹', 'M93 硬芯弹', 'APDS-T 钨芯'], blurb: '钨芯，斜穿拉胯' },
+      { id: 'apds', label: 'APDS', full: '脱壳穿甲弹', w: 10, color: '#8fa85e', penK: 2.45, he: 0, cap: 620,
+        models: ['L28A1 脱壳穿甲弹', 'M728 脱壳穿甲弹', '3BM8 脱壳穿甲弹', 'Slpprj m/66'], blurb: '高速弹芯，弹道平直' },
+      { id: 'apfsds', label: 'APFSDS', full: '尾翼稳定脱壳穿甲弹', w: 14, color: '#b0a04a', penK: 3.30, he: 0, cap: 900,
+        models: ['3BM42「芒果」', 'DM33 钨芯钢针', 'M829A1 贫铀弹', '3BM60「铅」', 'Type 93 钢针'], blurb: '钢针，现代坦克标配' },
+      { id: 'heat', label: 'HEAT', full: '破甲弹', w: 10, color: '#c0883f', penK: 2.55, he: 1.4, cap: 700,
+        models: ['BK-5 破甲弹', 'PzGr 38 破甲弹', 'M431 破甲弹', 'OCC 破甲弹'], blurb: '金属射流，不吃距离' },
+      { id: 'heatfs', label: 'HEAT-FS', full: '尾翼稳定破甲弹', w: 8, color: '#c07a3f', penK: 2.85, he: 1.3, cap: 780,
+        models: ['3BK7 破甲弹', 'DM12 破甲弹', 'M456A2 破甲弹', 'BK-14 串联破甲'], blurb: '破甲 + 尾翼，更准' },
+      { id: 'hesh', label: 'HESH', full: '碎甲弹', w: 6, color: '#b0603f', penK: 0.55, he: 4.0, cap: 210,
+        models: ['L31 碎甲弹', 'M393 碎甲弹', 'L35 碎甲弹'], blurb: '糊在装甲上炸' },
+      { id: 'he', label: 'HE', full: '高爆弹', w: 8, color: '#a8503f', penK: 0.35, he: 2.6, cap: 130,
+        models: ['OF-412 高爆弹', 'PzGr 42 高爆弹', 'M107 高爆弹', '3OF26 高爆弹'], blurb: '超压杀人，不需击穿' },
+      { id: 'atgm', label: 'ATGM', full: '炮射反坦克导弹', w: 5, color: '#8c3f5f', penK: 3.00, he: 2.2, cap: 880,
+        models: ['9M112「眼镜蛇」', '9M119「反射」', 'MGM-51「橡树棍」', 'GP105 炮射导弹'], blurb: '指哪打哪，飞行时间感人' }
     ]},
-    { key: 'loader', title: '装弹方式', sub: '谁来把炮弹塞进炮膛', items: [
+
+    /* ---------- 特殊装备 ---------- */
+    specKit: { title: '特殊装备数量', sub: '除了主炮之外还挂了几个东西', items: [
+      { id: 's0', label: '没有特殊装备', n: 0, w: 16, color: '#6f7d76', blurb: '一门主炮走天下' },
+      { id: 's1', label: '1 种特殊装备', n: 1, w: 28, color: '#7a8a7a', blurb: '聊胜于无' },
+      { id: 's2', label: '2 种特殊装备', n: 2, w: 26, color: '#6a8f8a', blurb: '装备党' },
+      { id: 's3', label: '3 种特殊装备', n: 3, w: 16, color: '#6a7fa8', blurb: '圣诞树战车' },
+      { id: 's4', label: '4 种特殊装备', n: 4, w: 8, color: '#7a7aa8', blurb: '全副武装' },
+      { id: 's5', label: '5 种特殊装备', n: 5, w: 4, color: '#8a6aa8', blurb: '装备堆成山' },
+      { id: 's6', label: '6 种特殊装备', n: 6, w: 1.4, color: '#9a5aa8', blurb: '后勤看到就头疼' },
+      { id: 's7', label: '7 种特殊装备', n: 7, w: 0.5, color: '#a84a9e', blurb: '能挂的缝都挂了（极小概率）' },
+      { id: 's8', label: '8 种特殊装备', n: 8, w: 0.1, color: '#b83a8e', blurb: '传说级满配（极小概率）' }
+    ]},
+    spec: { title: '特殊装备', sub: '车上还挂了什么', items: [
+      { id: 'aps', label: '主动防御系统', w: 10, color: '#6a8f8f',
+        models: ['「鸫」式 APS', '「战利品」APS', '「阿富汗石」APS', 'Type 99 APS'], blurb: 'APS，能硬拦导弹' },
+      { id: 'atgm', label: '副武器导弹', w: 10, color: '#8f6a8f',
+        models: ['9M113「竞赛」', 'BGM-71「陶」', 'HJ-73「红箭」', 'SS.11 有线导弹'], blurb: '炮塔侧面挂反坦克导弹' },
+      { id: 'aamg', label: '顶置高射机枪', w: 14, color: '#8a8a6a',
+        models: ['DShK 12.7mm', 'M2HB 12.7mm', 'Type 54 12.7mm', 'MG3 7.62mm'], blurb: '车长露头打的，能撩飞机' },
+      { id: 'mine', label: '扫雷滚筒', w: 8, color: '#8f8a6a',
+        models: ['PT-54 滚筒', 'M1 扫雷辊', 'KMT-5 扫雷具'], blurb: '前面挂个大滚筒压雷' },
+      { id: 'dozer', label: '推土铲', w: 8, color: '#8a7a5a',
+        models: ['T-54 推土铲', 'M9 推土铲', '液压推土铲'], blurb: '能给自己挖掩体' },
+      { id: 'searchlight', label: '探照灯', w: 10, color: '#9e9a6a',
+        models: ['FG1250 红外灯', 'L-2 探照灯', '夜战照明灯'], blurb: '夜间照明，也把自己照出来' },
+      { id: 'laser', label: '激光告警器', w: 10, color: '#6a7f9e',
+        models: ['LWR 激光告警', '「窗帘」告警系统', 'Shtora-1 光电干扰'], blurb: '被激光照射会报警' },
+      { id: 'drone', label: '无人机侦察舱', w: 6, color: '#6a8fa8',
+        models: ['小型侦察无人机', '系留观测气球', '光电侦察桅杆'], blurb: '放小飞机开眼' },
+      { id: 'bridge', label: '架桥套件', w: 5, color: '#8a8a5a',
+        models: ['MTU 架桥车', '剪刀桥', '轻型冲击桥'], blurb: '能自己架桥过沟' },
+      { id: 'fuel', label: '外挂副油箱', w: 9, color: '#7a8a6a',
+        models: ['200L 副油箱', '拖车式油罐', '车尾油箱组'], blurb: '航程翻倍，起火也翻倍' },
+      { id: 'radio', label: '大功率电台', w: 10, color: '#7a7a9e',
+        models: ['R-123 短波电台', 'AN/VRC-12 电台', '指挥通信套件'], blurb: '全图喊话报点' }
+    ]},
+
+    loader: { title: '装弹方式', sub: '谁来把炮弹塞进炮膛', items: [
       { id: 'manual', label: '手动装填', w: 55, color: '#8a7a5a', blurb: '装填手体力活' },
       { id: 'auto', label: '自动装弹机', w: 45, color: '#6a8a8a', blurb: '定装弹，速度稳定' }
     ]},
-    { key: 'stab', title: '稳定器', sub: '行进间能不能打准', items: [
+    stab: { title: '稳定器', sub: '行进间能不能打准', items: [
       { id: 'none', label: '无', w: 34, color: '#6f7d76', blurb: '停下来再打' },
       { id: 'single', label: '单稳', w: 26, color: '#7a8a7a', blurb: '低速下能稳' },
       { id: 'two', label: '双向稳定', w: 26, color: '#6a8f8a', blurb: '行进间射击' },
       { id: 'low', label: '低速单稳', w: 14, color: '#8a8a7a', blurb: '18km/h 以下才有效' }
     ]},
-    { key: 'fcs', title: '火控系统', sub: '怎么把炮弹送到人家脸上', items: [
+    fcs: { title: '火控系统', sub: '怎么把炮弹送到人家脸上', items: [
       { id: 'none', label: '无', w: 26, color: '#6f7d76', fire: -4, blurb: '纯光学瞄准' },
       { id: 'optic', label: '光学测距', w: 28, color: '#7a8a7a', fire: 2, blurb: '合像式测距仪' },
       { id: 'laser', label: '激光测距', w: 24, color: '#6a8f8a', fire: 6, blurb: '第一发就能命中' },
       { id: 'thermal', label: '热成像', w: 16, color: '#5f7fa8', fire: 9, blurb: '夜里也能看穿一切' },
       { id: 'full', label: '综合火控', w: 6, color: '#7f6f9e', fire: 12, blurb: '测距、气象、提前量全自动' }
     ]},
-    { key: 'turret', title: '炮塔构型', sub: '脑袋长什么样', items: [
+    turret: { title: '炮塔构型', sub: '脑袋长什么样', items: [
       { id: 'square', label: '方型炮塔', w: 30, color: '#6f8a7a', tr: [14, 30], blurb: '焊接方盒，中规中矩' },
       { id: 'round', label: '圆型炮塔', w: 22, color: '#7a8f8a', tr: [18, 38], blurb: '铸造圆形，跳弹率高' },
       { id: 'cast', label: '铸造炮塔', w: 16, color: '#8a8f7a', tr: [12, 26], blurb: '一体成型，圆润' },
@@ -632,26 +684,21 @@ ul{list-style:none}
       { id: 'casemate', label: '无炮塔', w: 15, color: '#7a6a5a', tr: [0, 0], blurb: '固定战斗室' },
       { id: 'cupola', label: '顶置炮塔', w: 5, color: '#7a5a6a', tr: [30, 60], blurb: '无人炮塔，转得飞快' }
     ]},
-    { key: 'tdrive', title: '炮塔驱动', sub: '靠什么让脑袋转起来', items: [
+    tdrive: { title: '炮塔驱动', sub: '靠什么让脑袋转起来', items: [
       { id: 'hand', label: '手动摇柄', w: 30, color: '#8a7a5a', k: 0.45, blurb: '摇把子，慢得离谱' },
       { id: 'electric', label: '电动驱动', w: 44, color: '#6a8a9a', k: 1.0, blurb: '主流方案' },
       { id: 'hydraulic', label: '液压驱动', w: 26, color: '#6a8a7a', k: 1.15, blurb: '又快又稳，怕起火' }
     ]},
-    { key: 'coax', title: '同轴武器', sub: '主炮旁边还架着什么', items: [
+    coax: { title: '同轴武器', sub: '主炮旁边还架着什么', items: [
       { id: 'none', label: '无', w: 16, color: '#6f7d76', blurb: '就一门炮' },
-      { id: 'mg', label: '7.62 机枪', w: 42, color: '#7a8a7a', blurb: '清障碍、打步兵' },
-      { id: 'hmg', label: '12.7 高机', w: 28, color: '#8a8a6a', blurb: '能打轻装甲' },
-      { id: 'cannon', label: '20mm 机炮', w: 14, color: '#8a7a6a', blurb: '副炮，打脆皮很爽' }
+      { id: 'mg', label: '7.62 机枪', w: 42, color: '#7a8a7a',
+        models: ['DT 同轴机枪', 'MG34 同轴机枪', 'M1919A4 机枪', 'Type 74 机枪'], blurb: '清障碍、打步兵' },
+      { id: 'hmg', label: '12.7 高机', w: 28, color: '#8a8a6a',
+        models: ['DShK 高机', 'M2HB 高机', 'NSVT 高机', 'L21A1 高机'], blurb: '能打轻装甲' },
+      { id: 'cannon', label: '20mm 机炮', w: 14, color: '#8a7a6a',
+        models: ['KwK 30 机炮', 'M168 机炮', 'Type 96 机炮'], blurb: '副炮，打脆皮很爽' }
     ]},
-    { key: 'special', title: '特殊装备', sub: '除了主炮，还带了什么', items: [
-      { id: 'none', label: '无', w: 26, color: '#6f7d76', blurb: '一门主炮走天下' },
-      { id: 'aps', label: '主动防御 4 枚', w: 14, color: '#6a8f8f', blurb: 'APS，能拦导弹' },
-      { id: 'smoke', label: '榴弹发射器', w: 18, color: '#7a8f6a', blurb: '烟幕弹，打不过就跑' },
-      { id: 'atgm', label: '副武器导弹', w: 8, color: '#8f6a8f', blurb: '炮塔侧面挂导弹' },
-      { id: 'aamg', label: '顶置高射机枪', w: 20, color: '#8a8a6a', blurb: '能打飞机' },
-      { id: 'mine', label: '扫雷滚筒', w: 14, color: '#8f8a6a', blurb: '前面挂个大滚筒' }
-    ]},
-    { key: 'engine', title: '动力系统', sub: '它靠什么跑起来', items: [
+    engine: { title: '动力系统', sub: '它靠什么跑起来', items: [
       { id: 'p_v8', label: '汽油 V8', w: 18, color: '#5f8fa8', span: [320, 680], blurb: '经典、好修、费油' },
       { id: 'p_v12', label: '汽油 V12', w: 13, color: '#5f9fa8', span: [520, 900], blurb: '声浪好听，油耗感人' },
       { id: 'd_v12', label: '柴油 V12', w: 16, color: '#6f9e7a', span: [600, 1150], blurb: '扭矩大、耐操' },
@@ -661,160 +708,119 @@ ul{list-style:none}
       { id: 'multi', label: '多机并联', w: 2, color: '#a04a5f', span: [420, 820], blurb: '两台不够就上四台' },
       { id: 'hybrid', label: '柴电混动', w: 2, color: '#6a7fa8', span: [500, 900], blurb: '安静、未来感' }
     ]},
-    { key: 'trans', title: '传动系统', sub: '动力怎么传到履带上', items: [
+    trans: { title: '传动系统', sub: '动力怎么传到履带上', items: [
       { id: 'mech', label: '机械传动', w: 34, color: '#8a7a5a', rev: 0.38, blurb: '结构简单，倒车慢' },
       { id: 'hydro', label: '液力传动', w: 36, color: '#6a8a8a', rev: 0.55, blurb: '平顺，倒车快' },
       { id: 'electric', label: '电传动', w: 12, color: '#6a7fa8', rev: 0.85, blurb: '倒车跟前进一样快' },
       { id: 'hydrostatic', label: '静液传动', w: 18, color: '#7a8a6a', rev: 0.7, blurb: '无级变速，原地转向强' }
     ]},
-    { key: 'susp', title: '悬挂系统', sub: '履带怎么贴在路面上', items: [
+    susp: { title: '悬挂系统', sub: '履带怎么贴在路面上', items: [
       { id: 'torsion', label: '扭杆悬挂', w: 38, color: '#7a8a7a', rev: 1.0, blurb: '最主流，行程适中' },
       { id: 'spring', label: '螺旋弹簧', w: 22, color: '#8a8a6a', rev: 0.9, blurb: '老式但可靠' },
       { id: 'hydro', label: '液压悬挂', w: 18, color: '#6a8a8a', rev: 1.25, blurb: '可调姿态，能蹲能趴' },
       { id: 'active', label: '主动悬挂', w: 8, color: '#6a7fa8', rev: 1.4, blurb: '电脑控制，稳如老狗' },
       { id: 'leaf', label: '板簧悬挂', w: 14, color: '#8a7a5a', rev: 0.75, blurb: '卡车同款' }
     ]},
-    { key: 'track', title: '履带', sub: '接地面积决定一切', items: [
+    track: { title: '履带', sub: '接地面积决定一切', items: [
       { id: 'narrow', label: '窄履带', w: 24, color: '#7a8a7a', k: 1.08, blurb: '跑得快，压强高' },
       { id: 'mid', label: '中履带', w: 46, color: '#8a8a7a', k: 1.0, blurb: '标准配置' },
       { id: 'wide', label: '宽履带', w: 24, color: '#8a7a6a', k: 0.94, blurb: '雪地泥地好用' },
       { id: 'xwide', label: '超宽履带', w: 6, color: '#9a8a6a', k: 0.88, blurb: '压强低，速度慢' }
     ]},
-    { key: 'armor', title: '装甲类型', sub: '挨打的时候靠什么活', items: [
-      { id: 'rha', label: '均质钢', w: 26, color: '#6f7d86', mul: 1.0, blurb: 'RHA，最朴素的可靠' },
-      { id: 'cast', label: '铸造装甲', w: 18, color: '#7a7d78', mul: 0.95, blurb: '一体成型，略软' },
-      { id: 'weld', label: '焊接装甲', w: 15, color: '#82887a', mul: 1.08, blurb: '结构更强' },
-      { id: 'spaced', label: '间隙装甲', w: 10, color: '#8a8f78', mul: 1.32, blurb: '专治破甲' },
-      { id: 'composite', label: '复合装甲', w: 13, color: '#7f8f6a', mul: 2.1, blurb: '陶瓷+钢+纤维' },
-      { id: 'era', label: '爆反装甲', w: 10, color: '#8f8f5a', mul: 1.7, blurb: '先炸一波再说' },
-      { id: 'cage', label: '格栅装甲', w: 4, color: '#8f8a5a', mul: 0.8, blurb: '防 RPG 的床架' },
-      { id: 'junk', label: '农用钢板', w: 4, color: '#9e8a5a', mul: 0.4, blurb: '安东星特产' }
+    armor: { title: '装甲类型', sub: '挨打的时候靠什么活', items: [
+      { id: 'rha', label: '均质钢', w: 28, color: '#6f7d86', mul: 1.0, blurb: 'RHA，最朴素的可靠' },
+      { id: 'cast', label: '铸造装甲', w: 20, color: '#7a7d78', mul: 0.95, blurb: '一体成型，略软' },
+      { id: 'weld', label: '焊接装甲', w: 16, color: '#82887a', mul: 1.08, blurb: '结构更强' },
+      { id: 'spaced', label: '间隙装甲', w: 12, color: '#8a8f78', mul: 1.30, blurb: '专治破甲' },
+      { id: 'composite', label: '复合装甲', w: 16, color: '#7f8f6a', mul: 2.0, blurb: '陶瓷+钢+纤维' },
+      { id: 'ceramic', label: '陶瓷复合', w: 5, color: '#8a9456', mul: 2.3, blurb: '抗穿又抗破，贵' },
+      { id: 'junk', label: '农用钢板', w: 3, color: '#9e8a5a', mul: 0.4, blurb: '安东星特产' }
     ]},
-    { key: 'extra', title: '附加防护', sub: '能焊的都焊上', items: [
-      { id: 'none', label: '裸车', w: 24, color: '#6f7d76', era: 0, cage: '', blurb: '什么都没有' },
-      { id: 'era1', label: '爆反 · 1 层', w: 22, color: '#8f8f5a', era: 1, cage: '', blurb: '侧面贴一层反应装甲' },
-      { id: 'era2', label: '爆反 · 2 层', w: 12, color: '#a08f4a', era: 2, cage: '', blurb: '堆满，重量感人' },
-      { id: 'cage', label: '格栅', w: 14, color: '#7a8f7a', era: 0, cage: '栅栏', blurb: '铁网防破甲' },
-      { id: 'log', label: '滚木', w: 10, color: '#8a7a5a', era: 0, cage: '滚木', blurb: '苏系原木附加装甲' },
-      { id: 'both', label: '爆反 + 格栅', w: 12, color: '#9e8f5a', era: 1, cage: '栅栏', blurb: '双重保险' },
-      { id: 'mesh', label: '防雷网', w: 6, color: '#7a7a8f', era: 0, cage: '防雷网', blurb: '专治 HEAT' }
+    /* 装甲厚度档位：真正决定各部分多厚的抽取项 */
+    armorThk: { title: '装甲厚度', sub: '车体正面钢板有多厚', items: [
+      { id: 'thin', label: '薄皮 12–30mm', span: [12, 30], w: 14, color: '#8f9e96', blurb: '机枪都能打穿' },
+      { id: 'light', label: '轻型 30–60mm', span: [30, 60], w: 22, color: '#7a9e8a', blurb: '挡得住小炮' },
+      { id: 'mid', label: '中型 60–110mm', span: [60, 110], w: 30, color: '#6f9a7a', blurb: '二战主力水平' },
+      { id: 'heavy', label: '重型 110–180mm', span: [110, 180], w: 22, color: '#7f8f6a', blurb: '正面硬顶' },
+      { id: 'ultra', label: '超重 180–300mm', span: [180, 300], w: 12, color: '#8f8a5a', blurb: '拿脸接钢针' }
     ]},
-    { key: 'eraPos', title: '爆反位置', sub: '反应装甲贴在哪', items: [
-      { id: 'none', label: '无', w: 26, color: '#6f7d76', blurb: '没贴' },
-      { id: 'side', label: '侧面后', w: 30, color: '#8f8f5a', blurb: '最常见的贴法' },
-      { id: 'turret', label: '炮塔前', w: 26, color: '#9e8f5a', blurb: '正脸最需要' },
-      { id: 'full', label: '全车覆盖', w: 18, color: '#a89a5a', blurb: '能贴的地方全贴' }
+    /* 附加防护：爆反/格栅的有无由这里抽出来 */
+    protKit: { title: '附加防护数量', sub: '能焊的都焊上，一共焊几样', items: [
+      { id: 'p0', label: '裸车', n: 0, w: 12, color: '#6f7d76', blurb: '什么都没有' },
+      { id: 'p1', label: '1 种附加防护', n: 1, w: 26, color: '#7a8f7a', blurb: '聊胜于无' },
+      { id: 'p2', label: '2 种附加防护', n: 2, w: 28, color: '#8a8f6a', blurb: '堆一点' },
+      { id: 'p3', label: '3 种附加防护', n: 3, w: 18, color: '#9e8f5a', blurb: '焊满全车' },
+      { id: 'p4', label: '4 种附加防护', n: 4, w: 9, color: '#a89a5a', blurb: '工地现场' },
+      { id: 'p5', label: '5 种附加防护', n: 5, w: 5, color: '#b0a45a', blurb: '装甲焊工狂喜' },
+      { id: 'p6', label: '6 种附加防护', n: 6, w: 2, color: '#b8ae6a', blurb: '能焊的地方都焊了（少见）' }
     ]},
-    { key: 'cagePos', title: '格栅位置', sub: '栅栏挂在哪', items: [
-      { id: 'none', label: '无', w: 30, color: '#6f7d76', blurb: '没有栅栏' },
-      { id: 'front', label: '车体正面', w: 28, color: '#7a8f7a', blurb: '挡 RPG 主力位置' },
-      { id: 'side', label: '车体侧面', w: 22, color: '#8a8f7a', blurb: '城市战常用' },
-      { id: 'turret', label: '炮塔周围', w: 20, color: '#8f8a7a', blurb: '保护脑袋' }
+    prot: { title: '附加防护', sub: '具体焊的是什么', items: [
+      { id: 'era1', label: '爆反 · 接触-1', kind: 'era', layers: 1, w: 18, color: '#8f8f5a',
+        models: ['基础型反应装甲', 'M60 反应装甲', 'Blazer 反应装甲'], blurb: '第一代反应装甲，贴侧面' },
+      { id: 'era5', label: '爆反 · 接触-5', kind: 'era', layers: 2, w: 10, color: '#a89a4a',
+        models: ['双层重型爆反', '「利刃」爆反', 'Relikt 爆反'], blurb: '双层爆反，抗穿也抗破' },
+      { id: 'cage', label: '格栅装甲', kind: 'cage', w: 16, color: '#7a8f7a',
+        models: ['铁网式格栅', '床垫式格栅', '「鸟笼」顶棚'], blurb: '铁网床架，专防 RPG' },
+      { id: 'log', label: '滚木', kind: 'log', w: 12, color: '#8a7a5a',
+        models: ['苏系原木', '桦木捆', '枕木附加'], blurb: '苏系原木附加装甲' },
+      { id: 'net', label: '防雷网', kind: 'net', w: 10, color: '#7a7a8f',
+        models: ['车底防雷网', '钢板防雷底', 'V 型防雷底板'], blurb: '车底铁网，防地雷' },
+      { id: 'sand', label: '沙袋', kind: 'sand', w: 10, color: '#a08a6a',
+        models: ['正面沙袋堆', '车体沙袋层', '炮塔沙袋筐'], blurb: '堆在正面当缓冲' },
+      { id: 'concrete', label: '混凝土附加', kind: 'concrete', w: 8, color: '#8f8f8f',
+        models: ['浇筑混凝土块', '预制混凝土板', '水泥砂浆层'], blurb: '临时浇筑的，很重' },
+      { id: 'trackpl', label: '履带板附加', kind: 'plate', w: 10, color: '#7a7a7a',
+        models: ['备用履带板', '履带板挂架', '双层履带防护'], blurb: '挂备用履带板' },
+      { id: 'composite', label: '复合附加块', kind: 'plate', w: 6, color: '#7f8f6a',
+        models: ['NERA 复合块', '附加装甲模块', '陶瓷附加板'], blurb: '现代附加装甲模块' }
     ]},
-    { key: 'nbc', title: '三防系统', sub: '核生化的时代要活得久', items: [
+    nbc: { title: '三防系统', sub: '核生化的时代要活得久', items: [
       { id: 'none', label: '无', w: 30, color: '#6f7d76', blurb: '开窗透气' },
       { id: 'vent', label: '通风过滤', w: 28, color: '#7a8a7a', blurb: '基本防护' },
       { id: 'over', label: '超压系统', w: 26, color: '#6a8f8a', blurb: '车内正压，脏空气进不来' },
       { id: 'nbc', label: '完整三防', w: 16, color: '#6a7fa8', blurb: '核生化全防护' }
     ]},
-    { key: 'smoke', title: '烟幕系统', sub: '打不过的时候怎么跑', items: [
+    smoke: { title: '烟幕系统', sub: '打不过的时候怎么跑', items: [
       { id: 'none', label: '无', w: 26, color: '#6f7d76', blurb: '硬刚' },
       { id: 'grenade', label: '烟幕弹', w: 34, color: '#7a8a8a', blurb: '打几发就看不见了' },
       { id: 'thermal', label: '热烟幕', w: 24, color: '#8a8a7a', blurb: '喷柴油制造烟墙' },
       { id: 'launcher', label: '榴弹发射器', w: 16, color: '#8a7a6a', blurb: '多管齐射' }
     ]},
-    { key: 'nv', title: '夜视设备', sub: '天黑之后还能不能打', items: [
+    nv: { title: '夜视设备', sub: '天黑之后还能不能打', items: [
       { id: 'none', label: '无', w: 28, color: '#6f7d76', blurb: '晚上就收工' },
       { id: 'ir', label: '主动红外', w: 30, color: '#8a7a6a', blurb: '打灯看路，容易暴露' },
       { id: 'iir', label: '微光夜视', w: 26, color: '#7a8a6a', blurb: '被动成像' },
       { id: 'thermal', label: '热成像', w: 16, color: '#6a7fa8', blurb: '夜里也能看穿一切' }
     ]},
-    { key: 'paint', title: '涂装', sub: '最后一层外观', items: [
+    paint: { title: '涂装', sub: '最后一层外观', items: [
       { id: 'desert', label: '沙漠黄', w: 22, color: '#c0a05a', blurb: '北非风味' },
       { id: 'forest', label: '丛林绿', w: 26, color: '#5f8a5a', blurb: '经典苏式绿' },
       { id: 'winter', label: '雪地白', w: 18, color: '#b8c0c8', blurb: '冬季限定' },
       { id: 'urban', label: '城市灰', w: 18, color: '#8a8f96', blurb: '巷战贴脸' },
       { id: 'custom', label: '自定义涂鸦', w: 16, color: '#a06a8a', blurb: '车组成员画的' }
     ]},
-    { key: 'condition', title: '车况', sub: '出厂时的状态', items: [
+    condition: { title: '车况', sub: '出厂时的状态', items: [
       { id: 'new', label: '全新出厂', w: 30, color: '#6a9a7a', k: 1.05, blurb: '连漆都没干' },
       { id: 'good', label: '状态良好', w: 40, color: '#8a9a7a', k: 1.0, blurb: '正常服役' },
       { id: 'worn', label: '战损修复', w: 24, color: '#a08a5a', k: 0.9, blurb: '补丁摞补丁' },
       { id: 'bad', label: '濒临报废', w: 6, color: '#a06a5a', k: 0.78, blurb: '能开动就是奇迹' }
     ]},
-    { key: 'crew', title: '乘员数量', sub: '车里有几个人', items: [
+    crew: { title: '乘员数量', sub: '车里有几个人', items: [
       { id: 'c3', label: '3 人', w: 26, color: '#7a8a7a', n: 3, blurb: '车长兼职装填' },
       { id: 'c4', label: '4 人', w: 34, color: '#8a8f7a', n: 4, blurb: '标准配置' },
       { id: 'c5', label: '5 人', w: 28, color: '#8a8a6a', n: 5, blurb: '车长炮手装填手司机机电员' },
       { id: 'c6', label: '6 人', w: 12, color: '#8a7a5a', n: 6, blurb: '人多力量大，也更容易被打中' }
     ]}
-  ];
-
-  /* ================= 数值表 ================= */
-  var CLASS_NUM = {
-    mt:    { weight: 36, armorBase: 82,  tilt: [-10, 20], rot: [8, 16],  label: '中坦' },
-    lt:    { weight: 16, armorBase: 42,  tilt: [-10, 22], rot: [12, 24], label: '轻坦' },
-    ht:    { weight: 62, armorBase: 132, tilt: [-8, 18],  rot: [5, 12],  label: '重坦' },
-    mbt:   { weight: 55, armorBase: 110, tilt: [-9, 20],  rot: [9, 20],  label: '主战' },
-    td:    { weight: 46, armorBase: 108, tilt: [-6, 15],  rot: [6, 14],  label: '坦歼' },
-    spaa:  { weight: 24, armorBase: 32,  tilt: [-5, 60],  rot: [20, 45], label: '自行高炮' },
-    spg:   { weight: 38, armorBase: 52,  tilt: [-3, 45],  rot: [4, 10],  label: '自行火炮' },
-    wheel: { weight: 13, armorBase: 24,  tilt: [-8, 25],  rot: [15, 30], label: '轮式' }
   };
 
-  /* ============ 权重倾斜（保留荒诞组合，只调整概率） ============ */
-  function tiltOf(stepKey, it, state) {
-    var cls = state.cls && state.cls.id;
-    if (stepKey === 'caliber') {
-      if (cls === 'spaa') return it.mm <= 40 ? 4.0 : 0.12;
-      if (cls === 'spg') return it.mm >= 122 ? 6.0 : 0.08;
-      if (cls === 'mbt') return it.mm >= 100 ? 2.0 : 0.45;
-      if (cls === 'lt') return it.mm <= 105 ? 1.6 : 0.55;
-      if (cls === 'wheel') return (it.mm >= 20 && it.mm <= 105) ? 1.8 : 0.5;
-      if (cls === 'ht') return it.mm >= 105 ? 1.5 : 0.7;
-      return 1;
-    }
-    if (stepKey === 'loader') {
-      // 大口径用手动装填更慢，但仍可能抽到自动装弹机
-      var mm = state.caliber ? state.caliber.mm : 100;
-      if (it.id === 'auto') return mm > 130 ? 0.5 : 1.0;
-      return mm > 130 ? 1.4 : 1.0;
-    }
-    if (stepKey === 'eraPos') {
-      var era = state.extra ? state.extra.era : 0;
-      if (!era && it.id !== 'none') return 0.25;
-      if (era && it.id === 'none') return 0.3;
-      return 1;
-    }
-    if (stepKey === 'cagePos') {
-      var cage = state.extra ? state.extra.cage : '';
-      if (!cage && it.id !== 'none') return 0.3;
-      if (cage && it.id === 'none') return 0.2;
-      return 1;
-    }
-    return 1;
-  }
+  var WHEEL_KEYS = Object.keys(WHEELS);
 
-  function scriptFor(stepKey, state) {
-    var step = getStep(stepKey);
-    var out = [];
-    for (var i = 0; i < step.items.length; i++) {
-      var it = step.items[i];
-      var w = it.w * tiltOf(stepKey, it, state || {});
-      if (w <= 0.01) continue;
-      var c = cloneItem(it);
-      c.w = Math.round(w * 100) / 100;
-      out.push(c);
-    }
-    return out;
-  }
-
+  /* ================= 动态计划 ================= */
   function totalWeight(items) {
     var t = 0;
     for (var i = 0; i < items.length; i++) t += items[i].w;
     return t;
   }
-
   function pickWeighted(items, rng) {
     var total = totalWeight(items);
     var r = (rng || defaultRng())() * total;
@@ -825,17 +831,169 @@ ul{list-style:none}
     return items.length - 1;
   }
 
-  function getStep(key) {
-    for (var i = 0; i < STEPS.length; i++) if (STEPS[i].key === key) return STEPS[i];
-    return null;
+  /* 生成一次完整抽奖计划：数量轮先预抽，决定后续轮数（总轮数固定） */
+  function buildPlan(rng) {
+    var R = rng || defaultRng();
+    var ops = [];
+    function add(wheel, key, title) {
+      var w = WHEELS[wheel];
+      ops.push({ key: key, wheel: wheel, title: title || w.title, sub: w.sub });
+    }
+
+    add('nation', 'nation');
+    add('cls', 'cls');
+    add('br', 'br');
+    add('era', 'era');
+    add('batch', 'batch');
+    add('caliber', 'caliber');
+    add('barrel', 'barrel');
+
+    // 弹药：先定数量，再逐个抽弹种
+    var kitA = WHEELS.ammoKit.items;
+    var kindA = kitA[pickWeighted(kitA, R)];
+    ops.push({ key: 'ammoKit', wheel: 'ammoKit', title: WHEELS.ammoKit.title, sub: WHEELS.ammoKit.sub, forcedId: kindA.id });
+    var ammoNames = ['主用弹药', '副弹种 1', '副弹种 2', '副弹种 3'];
+    for (var i = 1; i <= kindA.n; i++) add('ammo', 'ammo' + i, ammoNames[i - 1]);
+
+    add('loader', 'loader');
+    add('stab', 'stab');
+    add('fcs', 'fcs');
+    add('turret', 'turret');
+    add('tdrive', 'tdrive');
+    add('coax', 'coax');
+
+    // 特殊装备
+    var kitS = WHEELS.specKit.items;
+    var kindS = kitS[pickWeighted(kitS, R)];
+    ops.push({ key: 'specKit', wheel: 'specKit', title: WHEELS.specKit.title, sub: WHEELS.specKit.sub, forcedId: kindS.id });
+    for (var j = 1; j <= kindS.n; j++) add('spec', 'spec' + j, '特殊装备 ' + j);
+
+    add('engine', 'engine');
+    add('trans', 'trans');
+    add('susp', 'susp');
+    add('track', 'track');
+
+    add('armor', 'armor');
+    add('armorThk', 'armorThk');
+
+    // 附加防护
+    var kitP = WHEELS.protKit.items;
+    var kindP = kitP[pickWeighted(kitP, R)];
+    ops.push({ key: 'protKit', wheel: 'protKit', title: WHEELS.protKit.title, sub: WHEELS.protKit.sub, forcedId: kindP.id });
+    for (var k = 1; k <= kindP.n; k++) add('prot', 'prot' + k, '附加防护 ' + k);
+
+    add('nbc', 'nbc');
+    add('smoke', 'smoke');
+    add('nv', 'nv');
+    add('paint', 'paint');
+    add('condition', 'condition');
+    add('crew', 'crew');
+
+    return { ops: ops, ammoN: kindA.n, specN: kindS.n, protN: kindP.n };
   }
 
-  function rollStep(stepKey, state, rng) {
-    var cands = scriptFor(stepKey, state || {});
-    var idx = pickWeighted(cands, rng);
-    var item = cands[idx];
+  /* ================= 权重倾斜（保留荒诞组合，只调整概率） ================= */
+  function tiltOf(wheel, it, state) {
+    var cls = state && state.cls && state.cls.id;
+    var brv = state && state.br ? state.br.br : 6;
+
+    if (wheel === 'caliber') {
+      if (cls === 'spaa') return it.mm <= 40 ? 4.0 : 0.12;
+      if (cls === 'spg') return it.mm >= 122 ? 6.0 : 0.08;
+      if (cls === 'mbt') return it.mm >= 100 ? 2.0 : 0.45;
+      if (cls === 'lt') return it.mm <= 105 ? 1.6 : 0.55;
+      if (cls === 'wheel') return (it.mm >= 20 && it.mm <= 105) ? 1.8 : 0.5;
+      if (cls === 'ht') return it.mm >= 105 ? 1.5 : 0.7;
+      return 1;
+    }
+    if (wheel === 'loader') {
+      var mm = state && state.caliber ? state.caliber.mm : 100;
+      if (it.id === 'auto') return mm > 130 ? 0.5 : 1.0;
+      return mm > 130 ? 1.4 : 1.0;
+    }
+    if (wheel === 'ammo') {
+      // 现代弹种只在现代房常见，但永远保留低概率的荒诞可能
+      var modern = (it.id === 'apfsds' || it.id === 'heatfs' || it.id === 'atgm' || it.id === 'apds');
+      var old = (it.id === 'ap' || it.id === 'aphe' || it.id === 'he' || it.id === 'heat');
+      var mm2 = state && state.caliber ? state.caliber.mm : 100;
+      var k = 1;
+      if (modern) k = brv >= 9 ? 2.4 : brv >= 7 ? 1.4 : brv >= 5 ? 0.6 : 0.2;
+      if (old) k = brv <= 4 ? 1.9 : brv >= 9 ? 0.45 : 1;
+      if (mm2 <= 30 && modern) k *= 0.1;   // 小口径不打钢针
+      if (mm2 <= 30 && it.id === 'hesh') k = 0.05;
+      return k;
+    }
+    if (wheel === 'spec') {
+      if (it.id === 'aps' || it.id === 'laser' || it.id === 'drone') return brv >= 9 ? 2.4 : brv >= 7 ? 1.2 : 0.3;
+      if (it.id === 'dozer' || it.id === 'searchlight' || it.id === 'fuel' || it.id === 'bridge') return brv <= 6 ? 1.5 : 0.7;
+      if (it.id === 'mine') return brv <= 5 ? 1.8 : 0.6;
+      return 1;
+    }
+    if (wheel === 'prot') {
+      if (it.kind === 'era' || it.kind === 'cage') return brv >= 8 ? 2.0 : brv >= 5 ? 1.1 : 0.35;
+      if (it.kind === 'log' || it.kind === 'sand' || it.kind === 'concrete') return brv <= 6 ? 1.6 : 0.5;
+      if (it.kind === 'plate') return brv >= 8 ? 1.6 : 0.8;
+      return 1;
+    }
+    if (wheel === 'armorThk') {
+      if (cls === 'ht' || cls === 'mbt') {
+        if (it.id === 'heavy' || it.id === 'ultra') return 2.4;
+        if (it.id === 'thin') return 0.15;
+      }
+      if (cls === 'lt' || cls === 'wheel' || cls === 'spaa') {
+        if (it.id === 'thin' || it.id === 'light') return 2.3;
+        if (it.id === 'heavy' || it.id === 'ultra') return 0.12;
+      }
+      if (cls === 'td') return it.id === 'heavy' ? 1.7 : 1;
+      return 1;
+    }
+    if (wheel === 'armor') {
+      if (brv >= 9 && (it.id === 'composite' || it.id === 'ceramic')) return 2.2;
+      if (brv <= 5 && (it.id === 'composite' || it.id === 'ceramic')) return 0.25;
+      return 1;
+    }
+    return 1;
+  }
+
+  function scriptFor(wheel, state) {
+    var w = typeof wheel === 'string' ? WHEELS[wheel] : wheel;
+    if (!w) return [];
+    var out = [];
+    for (var i = 0; i < w.items.length; i++) {
+      var it = w.items[i];
+      var wt = it.w * tiltOf(w.__key || findWheelKey(w), it, state || {});
+      if (wt <= 0.01) continue;
+      var c = cloneItem(it);
+      c.w = Math.round(wt * 100) / 100;
+      out.push(c);
+    }
+    return out;
+  }
+  function findWheelKey(w) {
+    for (var k in WHEELS) if (WHEELS[k] === w) return k;
+    return '';
+  }
+
+  function getStep(wheel) {
+    if (!wheel) return null;
+    return WHEELS[wheel] || null;
+  }
+
+  /* 抽一轮；op 可传 {wheel, forcedId} */
+  function rollStep(wheelOrOp, state, rng) {
+    var wheel = wheelOrOp && wheelOrOp.wheel ? wheelOrOp.wheel : wheelOrOp;
+    var forcedId = wheelOrOp && wheelOrOp.forcedId;
+    var cands = scriptFor(wheel, state || {});
+    var idx, item;
+    if (forcedId) {
+      for (var i = 0; i < cands.length; i++) if (cands[i].id === forcedId) { idx = i; break; }
+    }
+    if (idx == null) idx = pickWeighted(cands, rng);
+    item = cands[idx];
+    var p = item.w / totalWeight(cands);
+    item._p = p;
     var patches = [], note = '';
-    if (stepKey === 'caliber') {
+    if (wheel === 'caliber') {
       var cls = state && state.cls && state.cls.id;
       if (item.aa && cls !== 'spaa') {
         patches.push({ key: 'cls', id: 'spaa' });
@@ -845,173 +1003,230 @@ ul{list-style:none}
     return { item: item, patches: patches, note: note, candidates: cands, index: idx };
   }
 
-  function materialize(stepKey, item, state, rng) {
+  /* 抽到时立刻落定的随机值（含「型号细分」） */
+  function materialize(wheel, item, state, rng) {
     var R = rng || defaultRng();
-    if (stepKey === 'engine' && !item.hp) item.hp = Math.round(rand(item.span, R));
-    if (stepKey === 'armor' && !item.mm) {
-      var cls = CLASS_NUM[(state && state.cls && state.cls.id) || 'mt'];
-      item.mm = Math.round(cls.armorBase * item.mul * (0.85 + R() * 0.3));
+    if (!item) return item;
+    if (wheel === 'engine' && !item.hp) item.hp = Math.round(rand(item.span, R));
+    if (wheel === 'armorThk' && !item.mm) item.mm = Math.round(rand(item.span, R));
+    if (wheel === 'ammo') {
+      if (!item.penR) item.penR = 0.88 + R() * 0.26;   // 穿深随机因子
+      if (!item.heR) item.heR = 0.85 + R() * 0.30;     // 装药随机因子
+    }
+    /* 细分型号：抽到「某一类武器/装备」后再抽具体型号 */
+    if (item.models && item.models.length && !item.modelName) {
+      item.modelName = item.models[Math.floor(R() * item.models.length)];
     }
     return item;
   }
 
+  /* ================= 数值表 ================= */
+  var CLASS_NUM = {
+    mt:    { weight: 36, armorBase: 80,  tilt: [-10, 20], rot: [8, 16],  label: '中坦' },
+    lt:    { weight: 16, armorBase: 40,  tilt: [-10, 22], rot: [12, 24], label: '轻坦' },
+    ht:    { weight: 62, armorBase: 130, tilt: [-8, 18],  rot: [5, 12],  label: '重坦' },
+    mbt:   { weight: 55, armorBase: 110, tilt: [-9, 20],  rot: [9, 20],  label: '主战' },
+    td:    { weight: 46, armorBase: 105, tilt: [-6, 15],  rot: [6, 14],  label: '坦歼' },
+    spaa:  { weight: 24, armorBase: 30,  tilt: [-5, 60],  rot: [20, 45], label: '自行高炮' },
+    spg:   { weight: 38, armorBase: 50,  tilt: [-3, 45],  rot: [4, 10],  label: '自行火炮' },
+    wheel: { weight: 13, armorBase: 22,  tilt: [-8, 25],  rot: [15, 30], label: '轮式' }
+  };
+
   /* ================= 结算 ================= */
   function finishPick(pick, rng) {
     var R = rng || defaultRng();
-    var cls = CLASS_NUM[pick.cls.id];
+    var cls = CLASS_NUM[pick.cls.id] || CLASS_NUM.mt;
     var mm = pick.caliber.mm;
-    var ammo = pick.ammo, ammo2 = pick.ammo2;
-    var b = pick.batch, cond = pick.condition;
+    var b = pick.batch || { fire: 1, armor: 1, mob: 1 };
+    var cond = pick.condition || { k: 1 };
+    var barrelK = pick.barrel ? pick.barrel.k : 1;
 
-    var hp = pick.engine.hp || Math.round(rand(pick.engine.span, R));
-    pick.engine.hp = hp;
+    var hp = pick.engine && pick.engine.hp ? pick.engine.hp : Math.round(rand(pick.engine.span, R));
+    if (pick.engine) pick.engine.hp = hp;
 
-    var weightT = cls.weight + (mm - 20) / 435 * 16 + pick.extra.era * 1.6 + (pick.armor.mul - 1) * 3;
-    weightT = r1(weightT);
-
-    var armorMm = pick.armor.mm || Math.round(cls.armorBase * pick.armor.mul * (0.85 + R() * 0.3));
-    pick.armor.mm = armorMm;
-
-    /* 穿深：口径 × 弹药系数 × 倍径 × 批次 */
-    function penOf(a) {
-      if (!a) return 0;
-      var p = mm * a.pen * pick.barrel.k * b.fire;
-      if (a.id === 'heat' || a.id === 'heatfs') p = Math.min(p, 640);
-      else if (a.id === 'apfsds') p = Math.min(p, 800);
-      else if (a.id === 'atgm') p = Math.min(p, 820);
-      else if (a.id === 'apds') p = Math.min(p, 500);
-      else p = Math.min(p, 430);
-      return Math.round(p * (0.94 + R() * 0.12));
+    /* ---- 弹药列表：种类数由 ammoKit 决定 ---- */
+    var ammoN = pick.ammoKit ? pick.ammoKit.n : 2;
+    var ammoList = [];
+    for (var ai = 1; ai <= ammoN; ai++) {
+      var a = pick['ammo' + ai];
+      if (a) ammoList.push(a);
     }
-    var penMain = penOf(ammo);
-    var penSub = ammo2.id === 'none' ? 0 : penOf(ammo2);
+    if (!ammoList.length && pick.ammo1) ammoList.push(pick.ammo1);
 
+    /* 穿深：口径 × 弹种系数 × 倍径 × 批次 × 随机 */
+    function penOf(a) {
+      if (!a || !a.penK) return 0;
+      var p = mm * a.penK * barrelK * b.fire * (a.penR || 1);
+      p = Math.min(p, a.cap || 460);
+      return p > 200 ? Math.round(p / 5) * 5 : Math.round(p);
+    }
+    /* 装药：与口径的三次方相关，再乘随机 */
     function chargeOf(a) {
       if (!a || !a.he) return 0;
-      if (a.id === 'heat' || a.id === 'heatfs') return r2(Math.pow(mm / 105, 2.2) * 1.5);
-      if (a.id === 'hesh') return r2(Math.pow(mm / 105, 2.4) * 4.2);
-      if (a.id === 'he') return r2(Math.pow(mm / 105, 2.6) * 2.6);
-      if (a.id === 'atgm') return r2(Math.pow(mm / 105, 2.2) * 2.4);
-      return r2(Math.pow(mm / 85, 3) * 0.16);
+      var base;
+      if (a.id === 'heat' || a.id === 'heatfs') base = Math.pow(mm / 105, 2.2) * 1.5;
+      else if (a.id === 'hesh') base = Math.pow(mm / 105, 2.4) * 4.2;
+      else if (a.id === 'he') base = Math.pow(mm / 105, 2.6) * 2.6;
+      else if (a.id === 'atgm') base = Math.pow(mm / 105, 2.2) * 2.4;
+      else base = Math.pow(mm / 85, 3) * 0.16;
+      return Math.max(0.02, r2(base * (a.heR || 1)));
     }
-    var chargeMain = chargeOf(ammo);
-    var chargeSub = ammo2.id === 'none' ? 0 : chargeOf(ammo2);
+    for (var q = 0; q < ammoList.length; q++) {
+      ammoList[q].pen = penOf(ammoList[q]);
+      ammoList[q].charge = chargeOf(ammoList[q]);
+    }
 
-    var crewN = pick.crew.n;
-    var crewK = pick.loader.id === 'auto' ? 1 : (crewN <= 3 ? 1.18 : crewN >= 6 ? 0.94 : 1);
-    var reload = (mm / 12 + cls.weight / 45) * (pick.loader.id === 'auto' ? 0.62 : 1.0) * crewK;
+    var best = ammoList.slice().sort(function (x, y) { return (y.pen || 0) - (x.pen || 0); })[0] || null;
+    var bestCharge = ammoList.slice().sort(function (x, y) { return (y.charge || 0) - (x.charge || 0); })[0] || null;
+    var penMain = best ? best.pen : 0;
+    var chargeMain = bestCharge ? bestCharge.charge : 0;
+
+    /* ---- 装甲厚度：由 armorThk 档位 + 装甲类型系数 + 车况决定 ---- */
+    var armorMul = pick.armor ? pick.armor.mul : 1;
+    var thkMm = pick.armorThk && pick.armorThk.mm ? pick.armorThk.mm
+      : Math.round(cls.armorBase * (0.85 + R() * 0.4));
+    if (pick.armorThk) pick.armorThk.mm = thkMm;
+
+    /* ---- 附加防护：爆反层数 / 格栅有无 ---- */
+    var protN = pick.protKit ? pick.protKit.n : 0;
+    var protList = [];
+    for (var pi = 1; pi <= protN; pi++) { if (pick['prot' + pi]) protList.push(pick['prot' + pi]); }
+    var eraLayers = 0, hasCage = false, eraPosList = [], cagePosList = [];
+    for (var pp = 0; pp < protList.length; pp++) {
+      var pr = protList[pp];
+      if (pr.kind === 'era') { eraLayers += (pr.layers || 1); eraPosList.push(pr.label); }
+      if (pr.kind === 'cage') { hasCage = true; cagePosList.push('车体侧面 / 炮塔'); }
+    }
+    var specialN = pick.specKit ? pick.specKit.n : 0;
+    var specList = [];
+    for (var si = 1; si <= specialN; si++) { if (pick['spec' + si]) specList.push(pick['spec' + si]); }
+
+    /* ---- 重量 ---- */
+    var protWeight = protList.length * 1.4 + eraLayers * 0.9;
+    var weightT = cls.weight + (mm - 20) / 435 * 16 + protWeight + (armorMul - 1) * 3;
+    weightT = r1(Math.max(4, weightT));
+
+    /* ---- 各部分等效厚度 ---- */
+    var eraBonus = eraLayers * 85 * (eraPosList.length > 0 ? 1.0 : 0.6);
+    var cageK = hasCage ? 0.97 : 1.0;           // 格栅对动能弹略有增益（对破甲收益更大，体现在防护分）
+    var baseArmor = (thkMm * armorMul * b.armor * cond.k + eraBonus) * cageK;
+    function part(kk) {
+      return Math.round(baseArmor * kk * (0.94 + R() * 0.12));
+    }
+    var upper = part(1.45), lower = part(1.0), turretF = part(1.6), turretB = part(0.70);
+    var side = part(0.45), turretS = part(0.5), rear = part(0.35);
+
+    /* ---- 火力 / 机动 ---- */
+    var crewN = pick.crew ? pick.crew.n : 4;
+    var isAuto = pick.loader && pick.loader.id === 'auto';
+    var crewK = isAuto ? 1 : (crewN <= 3 ? 1.18 : crewN >= 6 ? 0.94 : 1);
+    var reload = (mm / 12 + cls.weight / 45) * (isAuto ? 0.62 : 1.0) * crewK;
     reload = r1(clamp(reload, 3.2, 30));
-
-    var readyAmmo = pick.loader.id === 'auto' ? Math.round(rand([5, 13], R)) : 1;
+    var readyAmmo = isAuto ? Math.round(rand([5, 13], R)) : 1;
     var dep = Math.round(rand([cls.tilt[0], -3], R));
     var ele = Math.round(rand([12, 28], R));
 
-    /* 机动 */
     var pt = hp / weightT;
-    var fwd = Math.round(clamp((pt - 8) * 3.4 * pick.track.k + 24, 15, 95));
-    var rev = Math.round(fwd * pick.trans.rev * (pick.susp.rev > 1 ? 0.95 : 1));
-    var hRev = Math.round(clamp(rand(cls.rot, R) * 0.9 + 4 * pick.susp.rev, 3, 40));
-    var tRot = Math.round(rand(pick.turret.tr, R) * pick.tdrive.k);
+    var trackK = pick.track ? pick.track.k : 1;
+    var susK = pick.susp ? pick.susp.rev : 1;
+    var fwd = Math.round(clamp((pt - 8) * 3.4 * trackK + 24, 15, 95));
+    var rev = Math.round(fwd * (pick.trans ? pick.trans.rev : 0.5) * (susK > 1 ? 0.95 : 1));
+    var hRev = Math.round(clamp(rand(cls.rot, R) * 0.9 + 4 * susK, 3, 40));
+    var tRot = Math.round(rand(pick.turret ? pick.turret.tr : [10, 20], R) * (pick.tdrive ? pick.tdrive.k : 1));
 
-    /* 防护 */
-    var eraBonus = pick.extra.era * 90 * (pick.eraPos.id === 'full' ? 1.25 : pick.eraPos.id === 'none' ? 0.6 : 1);
-    var cageK = pick.cagePos.id === 'none' ? 0.85 : 1.0;
-    var base = (armorMm * (1 + (pick.armor.mul - 1) * 0.85) * b.armor + eraBonus) * cageK;
-    function part(k) { return Math.round(base * k * cond.k * (0.94 + R() * 0.12)); }
-    var upper = part(1.55), lower = part(1.05), turretF = part(1.7), turretB = part(0.72);
-    var side = part(0.42), turretS = part(0.5), rear = part(0.33);
-
-    /* 绝对三维 */
+    /* ---- 绝对能力 ---- */
     var calScore = clamp(Math.log(mm / 15) / Math.log(455 / 15) * 100, 0, 100);
     var penScore = clamp(penMain / 620 * 100, 0, 100);
-    var fireAbs = clamp(calScore * 0.32 + penScore * 0.52 + pick.fcs.fire
-      + (pick.stab.id === 'two' ? 8 : pick.stab.id === 'none' ? 0 : 4)
-      + (pick.loader.id === 'auto' ? 5 : 0) + (pick.special.id === 'aps' ? 3 : 0), 0, 100);
-    var mobAbs = clamp(pt * 4.0 * pick.track.k + pick.susp.rev * 3, 0, 100);
+    var stabBonus = pick.stab ? (pick.stab.id === 'two' ? 8 : pick.stab.id === 'none' ? 0 : 4) : 0;
+    var fireAbs = clamp(calScore * 0.30 + penScore * 0.54 + (pick.fcs ? pick.fcs.fire : 0)
+      + stabBonus + (isAuto ? 5 : 0) + (eraLayers || hasCage ? 0 : 0), 0, 100);
+    var mobAbs = clamp(pt * 4.0 * trackK + susK * 3, 0, 100);
     var armorAbs = clamp((upper * 0.5 + turretF * 0.3 + side * 0.2) / 7, 0, 100);
 
-    /* 同分房评价：这车的实力「应该」排多少 BR，与你实际被排进的 BR 差多少 */
-    var br = pick.br.br;
+    /* ---- 同分房相对评分 ---- */
+    var br = pick.br ? pick.br.br : 6;
     var power = fireAbs * 0.4 + mobAbs * 0.3 + armorAbs * 0.3;
-    var optBr = 1 + power / 100 * 11;          // 1.0 ~ 12.0
-    var diff = br - optBr;                     // >0 = 被拉去更高房挨打
-    var total = clamp(50 + (power - 52) * 0.55 - diff * 4.6, 3, 97);
-    var fire = Math.round(fireAbs);
-    var mob = Math.round(mobAbs);
-    var armor = Math.round(armorAbs);
+    var optBr = 1 + power / 100 * 11;
+    var diff = br - optBr;
+    var total = clamp(50 + (power - 52) * 0.42 - diff * 4.2, 3, 97);
 
+    pick.ammoList = ammoList;
+    pick.specList = specList;
+    pick.protList = protList;
     pick.stats = {
       hp: hp, weightT: weightT, pt: r1(pt),
-      armorMm: armorMm, penMain: penMain, penSub: penSub,
-      chargeMain: chargeMain, chargeSub: chargeSub,
+      thkMm: thkMm, armorMul: r2(armorMul),
+      penMain: penMain, chargeMain: chargeMain,
+      eraLayers: eraLayers, hasCage: hasCage,
       reload: reload, readyAmmo: readyAmmo, dep: dep, ele: ele,
       fwd: fwd, rev: rev, hRev: hRev, tRot: tRot,
       upper: upper, lower: lower, turretF: turretF, turretB: turretB,
       side: side, turretS: turretS, rear: rear,
-      fire: Math.round(fire), mob: Math.round(mob), armor: Math.round(armor),
+      fire: Math.round(fireAbs), mob: Math.round(mobAbs), armor: Math.round(armorAbs),
       total: Math.round(total),
       power: Math.round(power), optBr: r1(optBr), brDiff: r1(diff),
       brTag: diff >= 1.2 ? '高 BR 挨打' : diff <= -1.2 ? '低 BR 屠杀' : '分房正常',
       crew: crewN,
-      fireName: pick.nation.label + ' ' + mm + 'mm ' + pick.barrel.label
+      fireName: (pick.nation ? pick.nation.label : '') + ' ' + mm + 'mm ' + (pick.barrel ? pick.barrel.label : ''),
+      ammoN: ammoList.length, specN: specList.length, protN: protList.length
     };
     return pick.stats;
   }
 
   function effectText(a) {
-    if (a.id === 'heat' || a.id === 'heatfs' || a.id === 'atgm') return '一条直线（破甲）';
+    if (!a) return '';
+    if (a.id === 'heat' || a.id === 'heatfs' || a.id === 'atgm') return '一条直线（破甲射流）';
     if (a.id === 'he') return '破片云 + 超压';
     if (a.id === 'hesh') return '装甲崩落，内衬碎裂';
     if (a.id === 'apcr' || a.id === 'apds' || a.id === 'apfsds') return '细碎破片，一炮带走 1 人';
-    if (a.id === 'aphe') return '一炮剩一个（装药）';
+    if (a.id === 'aphe') return '钻进去再炸，一炮剩一个';
     return '实心弹，动能杀伤';
   }
 
   /* ================= 稀有度 / 评级 ================= */
-  function rarityOf(pick, state) {
-    var acc = 0, n = 0, mx = 0;
-    for (var i = 0; i < STEPS.length; i++) {
-      var key = STEPS[i].key;
-      var got = pick[key];
-      if (!got) continue;
-      var cands = scriptFor(key, state || {});
-      var total = totalWeight(cands);
-      var hit = null;
-      for (var j = 0; j < cands.length; j++) if (cands[j].id === got.id) hit = cands[j];
-      var p = hit ? hit.w / total : 0.5;
-      var inf = -Math.log(p);
-      acc += inf;
-      if (inf > mx) mx = inf;
-      n++;
+  function rarityOf(pick) {
+    var list = pick.__rolls || [];
+    if (!list.length) {
+      for (var k in pick) {
+        var it = pick[k];
+        if (it && typeof it === 'object' && it._p) list.push(it);
+      }
     }
-    return n ? (acc / n) * 0.5 + mx * 0.5 : 1.8;
+    var acc = 0, n = 0, mx = 0;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i]._p;
+      if (!p || p >= 1) continue;
+      var inf = -Math.log(p);
+      acc += inf; n++;
+      if (inf > mx) mx = inf;
+    }
+    return n ? (acc / n) * 0.55 + mx * 0.45 : 1.8;
   }
 
   var GRADES = [
     { key: 'common', name: '常见', color: '#8f9e96', min: 0,    rank: 0 },
-    { key: 'fine',   name: '精良', color: '#5fa87a', min: 2.15, rank: 1 },
-    { key: 'rare',   name: '稀有', color: '#4f8fd0', min: 2.42, rank: 2 },
-    { key: 'epic',   name: '史诗', color: '#a06fd0', min: 2.66, rank: 3 },
-    { key: 'legend', name: '传说', color: '#e0a63a', min: 2.90, rank: 4 }
+    { key: 'fine',   name: '精良', color: '#5fa87a', min: 2.28, rank: 1 },
+    { key: 'rare',   name: '稀有', color: '#4f8fd0', min: 2.50, rank: 2 },
+    { key: 'epic',   name: '史诗', color: '#a06fd0', min: 2.72, rank: 3 },
+    { key: 'legend', name: '传说', color: '#e0a63a', min: 3.08, rank: 4 }
   ];
 
-  function gradeOf(r, pick) {
+  function gradeOf(rr, pick) {
     var g = GRADES[0];
-    for (var i = 0; i < GRADES.length; i++) if (r >= GRADES[i].min) g = GRADES[i];
+    for (var i = 0; i < GRADES.length; i++) if (rr >= GRADES[i].min) g = GRADES[i];
     if (pick) {
       var rare = 0;
       for (var k in pick) {
         var it = pick[k];
-        if (it && typeof it === 'object' && typeof it.w === 'number' && it.w <= 2) rare++;
+        if (it && typeof it === 'object' && typeof it._p === 'number' && it._p > 0 && it._p <= 0.03) rare++;
       }
       var ultra = pick.caliber && (pick.caliber.id === 'c380' || pick.caliber.id === 'c455');
-      if (rare >= 2) return GRADES[4];
+      if (rare >= 3) return GRADES[4];
       if (ultra && g.rank < 3) return GRADES[3];
     }
     return g;
   }
 
-  /* 称号：以「同分房相对表现」为准 */
   function titleOf(pick) {
     var s = pick.stats || {};
     var t = s.total || 0;
@@ -1041,27 +1256,46 @@ ul{list-style:none}
   }
 
   function nameOf(pick) {
-    return pick.nation.label + ' ' + pick.br.label + ' ' + pick.caliber.label + ' ' + pick.cls.label;
+    return (pick.nation ? pick.nation.label : '') + ' ' + (pick.br ? pick.br.label : '') + ' ' + (pick.caliber ? pick.caliber.label : '') + ' ' + (pick.cls ? pick.cls.label : '');
+  }
+
+  function ammoLine(a) {
+    var parts = [a.label + (a.modelName ? ' · ' + a.modelName : '')];
+    if (a.penK) parts.push('穿深 ' + a.pen + 'mm');
+    if (a.charge) parts.push('装药 ' + a.charge + 'kg');
+    return parts.join('｜');
+  }
+
+  function gearLine(x) {
+    return x.label + (x.modelName ? ' · ' + x.modelName : '');
   }
 
   function reportOf(pick) {
     var s = pick.stats;
     var g = gradeOf(pick.rarity, pick);
-    return [
+    var lines = [
       '【战雷转盘】' + nameOf(pick) + ' · ' + g.name,
       titleOf(pick),
       '系别 ' + pick.nation.label + '｜类别 ' + pick.cls.label + '｜权重 ' + pick.br.label + '｜' + pick.era.label + '｜' + pick.batch.label,
-      '火炮 ' + s.fireName + '｜' + pick.ammo.full + (pick.ammo2.id === 'none' ? '' : ' / ' + pick.ammo2.label),
-      '穿深 ' + s.penMain + 'mm｜装弹 ' + s.reload + 's｜待发 ' + s.readyAmmo,
-      '前进 ' + s.fwd + ' / 后退 ' + s.rev + ' km/h｜' + s.weightT + 't / ' + s.hp + 'hp',
+      '火炮 ' + s.fireName + '｜基础装甲 ' + s.thkMm + 'mm ' + pick.armor.label,
+      '弹药 ' + s.ammoN + ' 种：' + pick.ammoList.map(ammoLine).join('，'),
+      '装弹 ' + s.reload + 's｜待发 ' + s.readyAmmo + '｜前进 ' + s.fwd + ' / 后退 ' + s.rev + ' km/h｜' + s.weightT + 't / ' + s.hp + 'hp',
       '首上 ' + s.upper + '｜炮塔前 ' + s.turretF + '｜侧面 ' + s.side + '｜尾部 ' + s.rear,
+      '爆反 ' + (s.eraLayers ? s.eraLayers + ' 层' : '无') + '｜格栅 ' + (s.hasCage ? '有' : '无') + '｜特殊装备 ' + (pick.specList.length ? pick.specList.map(function (x) { return x.label; }).join('/') : '无'),
       '同分房评分 火' + s.fire + ' 机' + s.mob + ' 防' + s.armor + ' → 综合 ' + s.total
-    ].join('\n');
+    ];
+    return lines.join('\n');
   }
 
-  /* 47 项参数表 */
+  /* 参数表 */
   function rowsOf(pick) {
     var s = pick.stats;
+    var ammoRows = (pick.ammoList || []).map(function (a, i) {
+      return ['弹种 ' + (i + 1), a.label + (a.modelName ? ' · ' + a.modelName : '') +
+        '｜穿深 ' + a.pen + 'mm' + (a.charge ? '｜装药 ' + a.charge + 'kg' : '｜实心弹')];
+    });
+    var specText = (pick.specList && pick.specList.length) ? pick.specList.map(gearLine).join(' · ') : '无';
+    var protText = (pick.protList && pick.protList.length) ? pick.protList.map(gearLine).join(' · ') : '无';
     return [
       { group: '基础', rows: [
         ['系别', pick.nation.label],
@@ -1075,10 +1309,9 @@ ul{list-style:none}
       ] },
       { group: '火力', rows: [
         ['火炮', s.fireName],
-        ['弹药', pick.ammo.full + (pick.ammo2.id === 'none' ? '' : ' + ' + pick.ammo2.label)],
-        ['穿深', s.penMain + (s.penSub ? ' / ' + s.penSub : '') + ' mm'],
-        ['装药', s.chargeMain ? (s.chargeMain + ' kg' + (s.chargeSub ? ' / ' + s.chargeSub + ' kg' : '')) : '实心弹'],
-        ['后效', effectText(pick.ammo)],
+        ['弹药种类', s.ammoN + ' 种']
+      ].concat(ammoRows).concat([
+        ['后效', effectText(pick.ammoList && pick.ammoList[0])],
         ['装弹方式', pick.loader.label],
         ['装弹时间', s.reload + ' s'],
         ['待发数', s.readyAmmo + ' 发'],
@@ -1086,7 +1319,7 @@ ul{list-style:none}
         ['仰角', '+' + s.ele + '°'],
         ['稳定器', pick.stab.label],
         ['火控', pick.fcs.label]
-      ] },
+      ]) },
       { group: '机动', rows: [
         ['动力', pick.engine.label],
         ['马力', s.hp + ' 匹'],
@@ -1100,10 +1333,12 @@ ul{list-style:none}
       ] },
       { group: '防护', rows: [
         ['装甲类型', pick.armor.label],
-        ['爆反', pick.extra.era ? '反应 ' + pick.extra.era + ' 层' : '无'],
-        ['爆反位置', pick.extra.era ? pick.eraPos.label : '—'],
-        ['格栅', pick.extra.cage || '无'],
-        ['格栅位置', pick.extra.cage ? pick.cagePos.label : '—'],
+        ['基础装甲', s.thkMm + ' mm'],
+        ['爆反', s.eraLayers ? ('有 · ' + s.eraLayers + ' 层') : '无'],
+        ['爆反位置', s.eraLayers ? '车体正面 / 炮塔 / 侧面' : '—'],
+        ['格栅', s.hasCage ? '有' : '无'],
+        ['格栅位置', s.hasCage ? '车体侧面 / 炮塔' : '—'],
+        ['附加防护', protText],
         ['三防系统', pick.nbc.label],
         ['烟幕', pick.smoke.label],
         ['夜视', pick.nv.label],
@@ -1119,25 +1354,35 @@ ul{list-style:none}
         ['炮塔构型', pick.turret.label],
         ['炮塔转速', s.tRot + ' °/s'],
         ['炮塔驱动', pick.tdrive.label],
-        ['同轴武器', pick.coax.label],
-        ['特殊装备', pick.special.label]
+        ['同轴武器', gearLine(pick.coax)],
+        ['特殊装备', specText]
       ] }
     ];
   }
 
-  function oddsFor(stepKey, state) {
-    var cands = scriptFor(stepKey, state || {});
+  function oddsFor(wheel, state) {
+    var cands = scriptFor(wheel, state || {});
     var total = totalWeight(cands);
     return cands.map(function (i) {
       return { label: i.label, w: i.w, p: i.w / total, deg: i.w / total * 360, color: i.color, blurb: i.blurb };
     });
   }
 
+  /* 兼容：把 WHEELS 展开成 STEPS 数组（UI 旧代码可能用到） */
+  var STEPS = WHEEL_KEYS.map(function (k) {
+    var w = WHEELS[k];
+    return { key: k, title: w.title, sub: w.sub, items: w.items };
+  });
+
   return {
-    TAU: TAU, STEPS: STEPS, GRADES: GRADES,
+    TAU: TAU, STEPS: STEPS, WHEELS: WHEELS, GRADES: GRADES,
     getStep: getStep, clamp: clamp,
+    buildPlan: buildPlan,
     scriptFor: scriptFor,
-    candidatesFor: function (k, st) { return scriptFor(k && k.key ? k.key : k, st); },
+    candidatesFor: function (k, st) {
+      if (k && k.wheel) return scriptFor(k.wheel, st);
+      return scriptFor(k, st);
+    },
     totalWeight: totalWeight, pickWeighted: pickWeighted,
     rollStep: rollStep, materialize: materialize, oddsFor: oddsFor,
     finishPick: finishPick, rarityOf: rarityOf, gradeOf: gradeOf,
@@ -1151,7 +1396,15 @@ ul{list-style:none}
   var WT = window.WT;
   var TAU = WT.TAU;
   var STEPS = WT.STEPS;
-  var N = STEPS.length;
+  var plan = null;     // 本次抽奖计划（动态轮数）
+  var N = 0;           // 计划总轮数
+
+  function newPlan() {
+    plan = WT.buildPlan();
+    N = plan.ops.length;
+    return plan;
+  }
+  function opAt(i) { return (plan && plan.ops[i]) || null; }
 
   function $(id) { return document.getElementById(id); }
   var cvs = $('wheel'), ctx = cvs.getContext('2d'), wrap = $('wheelWrap');
@@ -1385,26 +1638,34 @@ ul{list-style:none}
   /* ============ 渲染：步骤条 / 属性表 ============ */
   function renderSteps() {
     var box = $('steps');
-    box.innerHTML = STEPS.map(function (s, i) {
+    if (!plan) { box.innerHTML = ''; return; }
+    box.innerHTML = plan.ops.map(function (s, i) {
       var cls = i < state.step ? 'done' : (i === state.step ? 'cur' : '');
       return '<button class="step ' + cls + '" data-step="' + i + '">' +
         '<div class="n">' + (i + 1) + '</div><div class="t">' + s.title + '</div></button>';
     }).join('');
   }
 
+  function itemText(op, it) {
+    if (!it) return '待抽取';
+    var nm = it.modelName ? (' · ' + it.modelName) : '';
+    if (op.wheel === 'engine' && it.hp) return it.label + ' ' + it.hp + ' 马力';
+    if (op.wheel === 'armorThk' && it.mm) return it.label + '｜' + it.mm + ' mm';
+    if (op.wheel === 'ammo') return it.label + nm + (it.pen ? ' ' + it.pen + 'mm' : '');
+    return it.label + nm;
+  }
+
   function renderAttrs(popKey) {
     var box = $('attrs');
-    box.innerHTML = STEPS.map(function (s) {
+    if (!plan) { box.innerHTML = ''; return; }
+    box.innerHTML = plan.ops.map(function (s) {
       var it = state.pick[s.key];
       var cls = it ? 'filled' : '';
       if (it && s.key === popKey) cls += ' pop';
       var color = it ? it.color : 'var(--line)';
-      var txt = it ? (s.key === 'engine' ? (it.label + ' ' + it.hp + ' 马力')
-        : s.key === 'armor' ? (it.label + ' ' + it.mm + ' mm')
-        : it.label) : '待抽取';
       return '<li class="' + cls + '">' +
         '<span class="k">' + s.title + '</span>' +
-        '<span class="v">' + esc(txt) + '</span>' +
+        '<span class="v">' + esc(itemText(s, it)) + '</span>' +
         '<span class="sw" style="background:' + color + ';color:' + color + '"></span>' +
         '</li>';
     }).join('');
@@ -1423,10 +1684,10 @@ ul{list-style:none}
       idx.textContent = '已完成';
       t.textContent = '出　车';
       sub.textContent = '点击查看结果';
-      tip.textContent = '8 项属性已抽满';
+      tip.textContent = N + ' 项属性已抽满';
       return;
     }
-    var s = STEPS[state.step];
+    var s = opAt(state.step);
     idx.textContent = '第 ' + (state.step + 1) + ' / ' + N + ' 项';
     t.textContent = s.title;
     sub.textContent = '点击抽取';
@@ -1445,12 +1706,13 @@ ul{list-style:none}
     if (state.phase === 'spin') { if (done) done(); return; }
     if (state.phase === 'done') { showResult(state.pick); if (done) done(); return; }
 
-    var step = STEPS[state.step];
-    var cands = WT.candidatesFor(step, state.ctxState);
+    var op = opAt(state.step);
+    if (!op) { if (done) done(); return; }
+    var cands = WT.candidatesFor(op, state.ctxState);
     state.layout = buildLayout(cands);
     state.highlight = -1;
 
-    var res = WT.rollStep(step.key, state.ctxState);
+    var res = WT.rollStep(op, state.ctxState);
     var to = targetRotation(res.index);
     var from = state.rot;
 
@@ -1470,17 +1732,19 @@ ul{list-style:none}
       draw();
       Sfx.hit();
       vibrate(14);
-      commit(res, step);
+      commit(res, op);
       state.phase = state.step >= N ? 'done' : 'idle';
       setBusy(false);
       if (done) done();
     });
   }
 
-  function commit(res, step) {
-    state.ctxState[step.key] = res.item;
-    WT.materialize(step.key, res.item, state.ctxState);
-    state.pick[step.key] = res.item;
+  function commit(res, op) {
+    WT.materialize(op.wheel, res.item, state.ctxState);
+    state.ctxState[op.key] = res.item;
+    state.pick[op.key] = res.item;
+    if (!state.pick.__rolls) state.pick.__rolls = [];
+    state.pick.__rolls.push(res.item);
 
     // 约束修正
     for (var i = 0; i < res.patches.length; i++) {
@@ -1493,13 +1757,13 @@ ul{list-style:none}
 
     state.step++;
     renderSteps();
-    renderAttrs(step.key);
+    renderAttrs(op.key);
     updateHub();
 
     if (res.note) toast(res.note, true);
 
     if (state.step < N) {
-      var next = STEPS[state.step];
+      var next = opAt(state.step);
       state.layout = buildLayout(WT.candidatesFor(next, state.ctxState));
       state.highlight = -1;
       state.rot = state.rot % TAU;
@@ -1512,9 +1776,9 @@ ul{list-style:none}
   function rollAll() {
     if (state.phase === 'spin') return;
     if (state.phase === 'done') { showResult(state.pick); return; }
-    spinOnce(300, function () {
+    spinOnce(200, function () {
       if (state.phase === 'done') return;
-      setTimeout(rollAll, 60);
+      setTimeout(rollAll, 30);
     });
   }
 
@@ -1586,8 +1850,9 @@ ul{list-style:none}
   function showOdds(stepIndex) {
     var si = typeof stepIndex === 'number' ? stepIndex : state.step;
     if (si >= N) si = N - 1;
-    var step = STEPS[si];
-    var odds = WT.oddsFor(step.key, state.ctxState);
+    var op = opAt(si);
+    if (!op) return;
+    var odds = WT.oddsFor(op.wheel, state.ctxState);
     var rows = odds.map(function (o) {
       return '<li><span class="sw" style="background:' + o.color + '"></span>' +
         '<span class="nm">' + esc(o.label) + '</span>' +
@@ -1596,11 +1861,11 @@ ul{list-style:none}
     }).join('');
     openSheet(
       '<button class="close" data-act="close">✕</button>' +
-      '<h2>' + esc(step.title) + ' · 权重表</h2>' +
-      '<div class="sub">' + esc(step.sub) + '</div>' +
+      '<h2>' + esc(op.title) + ' · 权重表</h2>' +
+      '<div class="sub">' + esc(op.sub) + '</div>' +
       '<ul class="odds-list">' + rows + '</ul>' +
       '<div class="odds-note">扇区角度按权重分配，抽取概率与扇区面积一致；' +
-      '口径与载具类型、弹药与口径之间存在联动约束，实际概率按可用候选重新归一。</div>'
+      '口径与载具类型、弹药与口径、附加防护与分房之间存在联动倾斜，实际概率按可用候选重新归一。</div>'
     );
     sheetHandler = null;
   }
@@ -1729,7 +1994,8 @@ ul{list-style:none}
     state.highlight = -1;
     state.rot = 0;
     state.phase = 'idle';
-    state.layout = buildLayout(WT.candidatesFor(STEPS[0], state.ctxState));
+    newPlan();
+    state.layout = buildLayout(WT.candidatesFor(opAt(0), state.ctxState));
     renderSteps();
     renderAttrs();
     updateHub();
@@ -1813,7 +2079,8 @@ ul{list-style:none}
     Sfx.on = state.sound;
     $('btnSound').classList.toggle('on', state.sound);
 
-    state.layout = buildLayout(WT.candidatesFor(STEPS[0], state.ctxState));
+    newPlan();
+    state.layout = buildLayout(WT.candidatesFor(opAt(0), state.ctxState));
     renderSteps();
     renderAttrs();
     updateHub();
