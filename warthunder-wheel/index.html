@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090c0b">
+<meta name="description" content="战争雷霆加权转盘模拟器：系别、类型、口径、弹药、动力、防护、权重、特色，抽完出车。">
+<title>战雷转盘 · 安东星造车厂模拟器</title>
+<style>
+:root{
+  --bg:#090c0b;
+  --panel:#101614;
+  --panel2:#151d1a;
+  --line:#25302b;
+  --line2:#33413a;
+  --ink:#e8eee9;
+  --dim:#8a9a92;
+  --dim2:#5f6f67;
+  --gold:#e6b23c;
+  --gold2:#f6d27a;
+  --red:#c2453a;
+  --green:#5fa87a;
+  --r:14px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #1a2420 0%, rgba(9,12,11,0) 60%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 3px),
+    var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px;
+  line-height:1.5;
+  min-height:100vh;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer}
+h1,h2,h3,p,ul,li{margin:0;padding:0}
+ul{list-style:none}
+
+.app{
+  max-width:1060px;
+  margin:0 auto;
+  padding:0 14px calc(28px + var(--safe-b));
+}
+
+/* ---------- 顶栏 ---------- */
+.top{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:14px 2px 10px;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{
+  width:38px;height:38px;flex:0 0 38px;border-radius:10px;
+  display:grid;place-items:center;
+  font:700 15px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+  letter-spacing:.5px;color:#1a1305;
+  background:linear-gradient(160deg,var(--gold2),var(--gold));
+  box-shadow:0 3px 14px rgba(230,178,60,.22), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.brand-txt{min-width:0}
+.brand-txt h1{
+  font-size:17px;font-weight:700;letter-spacing:.08em;line-height:1.2;
+  white-space:nowrap;
+}
+.brand-txt p{
+  font-size:11px;color:var(--dim2);letter-spacing:.06em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.tools{display:flex;gap:6px;flex:0 0 auto}
+.tool{
+  font-size:12px;color:var(--dim);
+  padding:7px 11px;border-radius:9px;
+  border:1px solid var(--line);
+  background:rgba(255,255,255,.02);
+  transition:.18s;
+  letter-spacing:.05em;
+}
+.tool:hover{color:var(--ink);border-color:var(--line2)}
+.tool.on{color:var(--gold);border-color:rgba(230,178,60,.45);background:rgba(230,178,60,.08)}
+.tool:active{transform:scale(.96)}
+
+/* ---------- 步骤条 ---------- */
+.steps{
+  display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;
+  scrollbar-width:none;
+}
+.steps::-webkit-scrollbar{display:none}
+.step{
+  flex:1 0 auto;min-width:62px;
+  border:1px solid var(--line);border-radius:10px;
+  padding:6px 8px;background:rgba(255,255,255,.015);
+  transition:.2s;position:relative;overflow:hidden;
+}
+.step .n{font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--dim2);letter-spacing:.06em}
+.step .t{font-size:12px;color:var(--dim);margin-top:3px;white-space:nowrap}
+.step.cur{border-color:var(--gold);background:rgba(230,178,60,.09)}
+.step.cur .n{color:var(--gold)}
+.step.cur .t{color:var(--ink);font-weight:600}
+.step.done{border-color:rgba(95,168,122,.4);background:rgba(95,168,122,.06)}
+.step.done .n{color:var(--green)}
+.step.done .t{color:#bcd3c5}
+.step.done::after{
+  content:"✓";position:absolute;right:5px;top:4px;
+  font-size:10px;color:var(--green);
+}
+
+/* ---------- 主舞台 ---------- */
+.stage{
+  display:grid;grid-template-columns:1fr;
+  gap:16px;align-items:start;
+}
+@media(min-width:860px){
+  .stage{grid-template-columns:minmax(0,1fr) 320px;gap:22px}
+}
+.wheel-col{min-width:0}
+
+.wheel-wrap{
+  position:relative;
+  width:88%;
+  width:min(88vw,420px);
+  aspect-ratio:1/1;
+  height:0;
+  padding-bottom:0;
+  margin:6px auto 0;
+  filter:drop-shadow(0 18px 40px rgba(0,0,0,.55));
+}
+@media(min-width:860px){
+  .wheel-wrap{width:min(56vw,460px)}
+}
+#wheel{width:100%;height:100%;display:block;touch-action:manipulation}
+
+/* 指针 */
+.pointer{
+  position:absolute;left:50%;top:-2px;transform:translateX(-50%);
+  width:26px;height:34px;z-index:3;pointer-events:none;
+}
+.pointer i{
+  display:block;width:0;height:0;margin:0 auto;
+  border-left:11px solid transparent;
+  border-right:11px solid transparent;
+  border-top:22px solid var(--gold);
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));
+}
+.pointer::before{
+  content:"";display:block;width:14px;height:14px;margin:0 auto -5px;
+  border-radius:50%;
+  background:linear-gradient(160deg,var(--gold2),var(--gold));
+  box-shadow:0 0 0 3px rgba(9,12,11,.9),0 0 14px rgba(230,178,60,.5);
+  position:relative;z-index:2;
+}
+
+/* 中心 hub */
+.hub{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  width:33%;aspect-ratio:1/1;border-radius:50%;
+  background:radial-gradient(circle at 50% 38%,#1b2622,#0d1211 70%);
+  border:1px solid var(--line2);
+  box-shadow:inset 0 0 24px rgba(0,0,0,.7),0 0 0 6px rgba(9,12,11,.65);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1px;z-index:2;pointer-events:none;text-align:center;
+  padding:6px;
+}
+.hub-idx{font:600 9px/1 ui-monospace,Menlo,monospace;color:#87988e;letter-spacing:.08em}
+.hub-title{
+  font-size:20px;
+  font-size:clamp(17px,5vw,23px);font-weight:700;letter-spacing:.08em;
+  color:#ffe5a3;line-height:1.12;max-width:100%;
+  text-shadow:0 2px 10px rgba(230,178,60,.35);
+}
+.hub-sub{font-size:10.5px;color:#87988e;letter-spacing:.04em;max-width:100%}
+.spinning .hub-title{animation:hubPulse .6s ease-in-out infinite alternate}
+@keyframes hubPulse{from{opacity:.55}to{opacity:1}}
+
+/* ---------- 按钮 ---------- */
+.ctrl{
+  display:flex;gap:8px;margin:16px auto 0;
+  width:min(88vw,420px);
+}
+@media(min-width:860px){.ctrl{width:min(56vw,460px)}}
+.btn{
+  flex:1;padding:13px 10px;border-radius:12px;
+  font-size:15px;font-weight:600;letter-spacing:.1em;
+  transition:transform .12s,box-shadow .2s,opacity .2s;
+}
+.btn.primary{
+  flex:1.4;
+  color:#1b1304;
+  background:linear-gradient(160deg,var(--gold2),var(--gold) 60%,#cf9a22);
+  box-shadow:0 6px 20px rgba(230,178,60,.26),inset 0 1px 0 rgba(255,255,255,.45);
+}
+.btn.primary:active{transform:translateY(1px) scale(.985)}
+.btn.ghost{
+  color:#a9b8b0;border:1px solid var(--line2);
+  background:rgba(255,255,255,.045);
+}
+.btn.ghost:hover{color:var(--ink);border-color:#4a5c52;background:rgba(255,255,255,.07)}
+.btn:disabled{opacity:.45;pointer-events:none}
+.tip{
+  text-align:center;font-size:11.5px;color:#7d8f85;
+  margin-top:10px;letter-spacing:.03em;min-height:16px;
+  transition:color .2s;
+}
+.tip.warn{color:var(--gold)}
+
+/* ---------- 属性面板 ---------- */
+.panel{
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008));
+  border:1px solid var(--line);border-radius:var(--r);
+  padding:12px 14px 10px;
+}
+.panel-head{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:12px;color:var(--dim);letter-spacing:.1em;
+  padding-bottom:9px;border-bottom:1px solid var(--line);
+}
+.progress{font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--gold)}
+.attrs{margin-top:4px}
+.attrs li{
+  display:flex;align-items:center;gap:9px;
+  padding:9px 2px;border-bottom:1px dashed rgba(255,255,255,.05);
+}
+.attrs li:last-child{border-bottom:0}
+.attrs .k{
+  flex:0 0 62px;font-size:12px;color:var(--dim2);letter-spacing:.04em;
+}
+.attrs .v{
+  flex:1;min-width:0;font-size:14px;color:var(--dim2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:color .25s;
+}
+.attrs li.filled .v{color:var(--ink);font-weight:600}
+.attrs .sw{
+  width:9px;height:9px;flex:0 0 9px;border-radius:3px;
+  background:var(--line);transition:background .25s;
+}
+.attrs li.filled .sw{box-shadow:0 0 10px currentColor}
+.attrs li.pop .v{animation:popIn .42s cubic-bezier(.2,1.4,.4,1)}
+@keyframes popIn{from{transform:translateY(5px);opacity:0}to{transform:none;opacity:1}}
+.panel-foot{
+  margin-top:8px;padding-top:9px;border-top:1px solid var(--line);
+  font-size:11px;color:var(--dim2);display:flex;align-items:center;gap:6px;
+}
+.dot-live{
+  width:5px;height:5px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px var(--green);
+}
+.foot{
+  text-align:center;font-size:11px;color:#5d6f66;
+  margin-top:24px;letter-spacing:.04em;
+}
+
+/* ---------- 弹层 ---------- */
+.mask{
+  position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;
+  background:rgba(4,6,5,.78);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  display:none;align-items:center;justify-content:center;
+  padding:16px;
+}
+.mask.on{display:flex;animation:fadeIn .2s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sheet{
+  width:100%;max-width:440px;max-height:86vh;overflow:auto;
+  background:linear-gradient(180deg,#151e1a,#0e1311);
+  border:1px solid var(--line2);border-radius:18px;
+  box-shadow:0 24px 60px rgba(0,0,0,.7);
+  padding:18px;
+  animation:sheetUp .28s cubic-bezier(.2,1,.3,1);
+  scrollbar-width:thin;
+}
+@keyframes sheetUp{from{transform:translateY(18px);opacity:0}to{transform:none;opacity:1}}
+.sheet h2{
+  font-size:16px;letter-spacing:.1em;margin-bottom:4px;
+}
+.sheet .sub{font-size:12px;color:var(--dim2);margin-bottom:14px}
+.sheet .close{
+  position:sticky;top:0;float:right;margin:-4px -4px 0 8px;
+  width:32px;height:32px;border-radius:10px;border:1px solid var(--line2);
+  color:#9fb0a6;font-size:15px;line-height:1;
+  background:#18211d;
+}
+.sheet .close:active{transform:scale(.94)}
+
+/* 概率表 */
+.odds-list li{
+  display:flex;align-items:center;gap:9px;
+  padding:8px 2px;border-bottom:1px dashed rgba(255,255,255,.05);font-size:13px;
+}
+.odds-list .sw{width:10px;height:10px;border-radius:3px;flex:0 0 10px}
+.odds-list .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.odds-list .w{font:500 11px/1 ui-monospace,Menlo,monospace;color:var(--dim2);flex:0 0 auto}
+.odds-list .p{
+  font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--gold);
+  flex:0 0 58px;text-align:right;
+}
+.odds-note{font-size:11px;color:var(--dim2);line-height:1.7;margin-top:10px}
+
+/* 结果卡 */
+.result .grade{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;letter-spacing:.14em;padding:4px 10px;border-radius:99px;
+  border:1px solid currentColor;margin-bottom:10px;
+}
+.result .carname{
+  font-size:20px;font-weight:700;line-height:1.35;letter-spacing:.02em;
+}
+.result .nick{
+  font-size:13px;color:var(--gold);letter-spacing:.1em;margin-top:4px;
+}
+.result .score-big{
+  display:flex;align-items:flex-end;gap:10px;margin:16px 0 6px;
+}
+.result .score-big b{
+  font:700 44px/1 ui-monospace,Menlo,monospace;
+  color:var(--gold2);letter-spacing:-.02em;
+}
+.result .score-big span{font-size:11.5px;color:#9fb0a6;padding-bottom:7px;letter-spacing:.06em}
+.bars{margin:10px 0 16px}
+.bar-row{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}
+.bar-row .lbl{flex:0 0 30px;color:var(--dim)}
+.bar-row .track{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.11);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+.bar-row .fill{display:block;height:100%;border-radius:99px;width:0;transition:width .75s cubic-bezier(.2,1,.3,1)}
+.bar-row .num{flex:0 0 26px;text-align:right;font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--ink)}
+.kv{margin-top:6px;border-top:1px solid var(--line)}
+.kv div{
+  display:flex;gap:10px;padding:8px 0;
+  border-bottom:1px dashed rgba(255,255,255,.05);font-size:13px;
+}
+.kv dt{flex:0 0 64px;color:#8a9a92;font-size:12px}
+.kv dd{flex:1;min-width:0;margin:0;line-height:1.55;word-break:break-word}
+.result .actions{display:flex;gap:8px;margin-top:16px}
+.result .actions .btn{font-size:13px;padding:11px 8px}
+.hist li{
+  padding:9px 2px;border-bottom:1px dashed rgba(255,255,255,.05);font-size:13px;
+  display:flex;gap:8px;align-items:baseline;
+}
+.hist .time{font:500 10px/1 ui-monospace,Menlo,monospace;color:var(--dim2);flex:0 0 auto}
+.hist .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist .sc{font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--gold);flex:0 0 auto}
+.empty{font-size:12px;color:var(--dim2);text-align:center;padding:24px 0}
+
+/* toast */
+.toast-wrap{
+  position:fixed;left:50%;bottom:calc(22px + var(--safe-b));
+  transform:translateX(-50%);z-index:80;
+  display:flex;flex-direction:column;gap:8px;align-items:center;
+  pointer-events:none;width:min(92vw,420px);
+}
+.toast{
+  background:rgba(22,30,26,.96);
+  border:1px solid var(--line2);
+  color:var(--ink);font-size:13px;line-height:1.5;
+  padding:10px 14px;border-radius:11px;
+  box-shadow:0 10px 30px rgba(0,0,0,.55);
+  animation:toastIn .26s cubic-bezier(.2,1.3,.4,1);
+  max-width:100%;
+}
+.toast.gold{border-color:rgba(230,178,60,.5);color:var(--gold2)}
+@keyframes toastIn{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.toast.out{animation:toastOut .25s forwards}
+@keyframes toastOut{to{transform:translateY(-6px);opacity:0}}
+
+@media(max-width:380px){
+  .brand-txt p{display:none}
+  .attrs .k{flex-basis:54px}
+  .tool{padding:7px 9px}
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">WT</div>
+      <div class="brand-txt">
+        <h1>战雷转盘</h1>
+        <p>安东星造车厂 · 模拟器</p>
+      </div>
+    </div>
+    <div class="tools">
+      <button class="tool" id="btnOdds" title="查看当前转盘的权重与概率">概率</button>
+      <button class="tool" id="btnHistory" title="最近抽到的车">历史</button>
+      <button class="tool on" id="btnSound" title="音效开关">音效</button>
+    </div>
+  </header>
+
+  <nav class="steps" id="steps"></nav>
+
+  <main class="stage">
+    <div class="wheel-col">
+      <div class="wheel-wrap" id="wheelWrap">
+        <div class="pointer" id="pointer"><i></i></div>
+        <canvas id="wheel"></canvas>
+        <div class="hub" id="hub">
+          <div class="hub-idx" id="hubIdx">第 1 / 8 项</div>
+          <div class="hub-title" id="hubTitle">系别</div>
+          <div class="hub-sub" id="hubSub">点击抽取</div>
+        </div>
+      </div>
+      <div class="ctrl">
+        <button class="btn primary" id="btnSpin">抽　取</button>
+        <button class="btn ghost" id="btnAll">一键抽完</button>
+        <button class="btn ghost" id="btnReset">重开</button>
+      </div>
+      <div class="tip" id="tip">共 8 项属性，抽满自动结算</div>
+    </div>
+
+    <aside class="panel">
+      <div class="panel-head">
+        <span>已抽属性</span>
+        <span class="progress" id="progress">0 / 8</span>
+      </div>
+      <ul class="attrs" id="attrs"></ul>
+      <div class="panel-foot">
+        <span class="dot-live"></span><span id="panelNote">扇区大小 = 抽中概率</span>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    加权随机 · 口径与载具类型自动联动 · 结果保存在本机
+  </footer>
+</div>
+
+<!-- 通用弹层 -->
+<div class="mask" id="mask">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>/* 战雷转盘 · 核心逻辑（纯函数，无 DOM 依赖）
+ * 浏览器挂 window.WT，Node 走 module.exports
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.WT = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /* ---------------- 基础工具 ---------------- */
+  var TAU = Math.PI * 2;
+  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  var round1 = function (v) { return Math.round(v * 10) / 10; };
+
+  function defaultRng() {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      return function () {
+        var a = new Uint32Array(1);
+        crypto.getRandomValues(a);
+        return a[0] / 4294967296;
+      };
+    }
+    return Math.random;
+  }
+
+  /* ---------------- 属性步骤定义 ----------------
+   * 每项：key / title / sub / items[]
+   * item：id / label（转盘上显示）/ full（全名）/ w（权重）/ color / blurb
+   * 权重 = 真实抽取概率比例；扇区角度也按权重分配
+   */
+  var STEPS = [
+    {
+      key: 'nation',
+      title: '系别',
+      sub: '这台战争机器，出生在哪个国家',
+      items: [
+        { id: 'ussr', label: '苏联', w: 26, color: '#c0392b', blurb: '倾斜装甲的祖师爷，粗犷、耐用、能扛' },
+        { id: 'ger', label: '德国', w: 24, color: '#7d848b', blurb: '长管高速炮，精度与穿深的代名词' },
+        { id: 'usa', label: '美国', w: 20, color: '#4f7f5f', blurb: '均衡可靠，量产能力世界第一' },
+        { id: 'uk', label: '英国', w: 12, color: '#3f6288', blurb: '速射炮与碎甲弹的忠实信徒' },
+        { id: 'jpn', label: '日本', w: 8, color: '#a8354a', blurb: '轻装高机动，装甲薄得像纸' },
+        { id: 'chn', label: '中国', w: 6, color: '#b8860b', blurb: '东西合璧，口径从不讲道理' },
+        { id: 'fra', label: '法国', w: 4, color: '#6f8fd0', blurb: '摇摆炮塔、弹夹炮，浪漫又抽象' },
+        { id: 'ita', label: '意大利', w: 2, color: '#9ec24c', blurb: '轮式战车爱好者，跑得比谁都快' },
+        { id: 'swe', label: '瑞典', w: 2, color: '#3fa8b8', blurb: '无炮塔设计，脸皮厚到离谱' }
+      ]
+    },
+    {
+      key: 'cls',
+      title: '载具类型',
+      sub: '它到底是个什么东西',
+      items: [
+        { id: 'mt', label: '中型坦克', w: 26, color: '#4f7a5f', blurb: '万金油，什么活都能干一点' },
+        { id: 'ht', label: '重型坦克', w: 20, color: '#8a5a3b', blurb: '铁王八，慢但硬' },
+        { id: 'lt', label: '轻型坦克', w: 18, color: '#5f8fa8', blurb: '侦察、绕后、跑得快' },
+        { id: 'td', label: '坦克歼击车', w: 16, color: '#7a6a4f', blurb: '没有炮塔，但炮很大' },
+        { id: 'spaa', label: '自行高炮', w: 9, color: '#7f6f9e', blurb: '打飞机专业户，也能平射' },
+        { id: 'spg', label: '自行火炮', w: 8, color: '#a8703b', blurb: '一炮一个小朋友' },
+        { id: 'wheel', label: '轮式装甲车', w: 3, color: '#4c8f8f', blurb: '轮胎比履带省心' }
+      ]
+    },
+    {
+      key: 'caliber',
+      title: '主炮口径',
+      sub: '这一炮下去，安东星都要抖三抖',
+      items: [
+        { id: 'c20', label: '20 mm', short: '20', mm: 20, w: 4, color: '#5fa8c8', aa: true, blurb: '高射炮口径，打人靠泼水' },
+        { id: 'c27', label: '27 mm', short: '27', mm: 27, w: 3, color: '#63b0b0', aa: true, blurb: '机炮级口径，仅限防空' },
+        { id: 'c30', label: '30 mm', short: '30', mm: 30, w: 5, color: '#6fb08a', blurb: '步兵战车与高炮的常客' },
+        { id: 'c37', label: '37 mm', short: '37', mm: 37, w: 6, color: '#7ab06a', blurb: '二战早期的标准小炮' },
+        { id: 'c45', label: '45 mm', short: '45', mm: 45, w: 6, color: '#8fb05a', blurb: '苏系 20-K，T-34 前传' },
+        { id: 'c57', label: '57 mm', short: '57', mm: 57, w: 8, color: '#a8b04a', blurb: 'ZiS-2，穿深怪物' },
+        { id: 'c75', label: '75 mm', short: '75', mm: 75, w: 10, color: '#c0a83f', blurb: '德系 KwK40，谢尔曼的主炮' },
+        { id: 'c76', label: '76 mm', short: '76', mm: 76, w: 10, color: '#c89a3f', blurb: 'F-34 与 M1，产量之王' },
+        { id: 'c85', label: '85 mm', short: '85', mm: 85, w: 8, color: '#c88a3f', blurb: 'T-34-85 的信仰' },
+        { id: 'c88', label: '88 mm', short: '88', mm: 88, w: 9, color: '#c8783f', blurb: 'Flak 88，从防空到反坦克通吃' },
+        { id: 'c90', label: '90 mm', short: '90', mm: 90, w: 7, color: '#c86a3f', blurb: '美系 M3，潘兴的牙' },
+        { id: 'c100', label: '100 mm', short: '100', mm: 100, w: 6, color: '#c25c3f', blurb: 'D-10T，T-54 前身' },
+        { id: 'c105', label: '105 mm', short: '105', mm: 105, w: 11, color: '#b84a3f', blurb: 'L7 线膛炮，西方坦克通用答案' },
+        { id: 'c120', label: '120 mm', short: '120', mm: 120, w: 8, color: '#b03f3f', blurb: '莱茵金属滑膛炮，豹2 的拳头' },
+        { id: 'c122', label: '122 mm', short: '122', mm: 122, w: 9, color: '#a83545', blurb: 'D-25T，IS 系列的怒吼' },
+        { id: 'c125', label: '125 mm', short: '125', mm: 125, w: 10, color: '#a02a4a', blurb: '2A46 滑膛炮，苏系主战标配' },
+        { id: 'c130', label: '130 mm', short: '130', mm: 130, w: 3, color: '#962050', blurb: '海军炮上岸，后坐力惊人' },
+        { id: 'c152', label: '152 mm', short: '152', mm: 152, w: 6, color: '#8c2a5a', blurb: 'KV-2 的神教之锤' },
+        { id: 'c155', label: '155 mm', short: '155', mm: 155, w: 4, color: '#822a68', blurb: '北约标准榴弹炮' },
+        { id: 'c183', label: '183 mm', short: '183', mm: 183, w: 2, color: '#782a78', blurb: 'FV4005，一炮拆一栋楼' },
+        { id: 'c203', label: '203 mm', short: '203', mm: 203, w: 2, color: '#6a2a88', blurb: 'B-4 榴弹炮，斯大林的大锤' },
+        { id: 'c380', label: '380 mm', short: '380', mm: 380, w: 1, color: '#5a2a96', blurb: '突击虎的火箭臼炮，装填要一分钟' },
+        { id: 'c455', label: '455 mm', short: '455', mm: 455, w: 1, color: '#4a2aa4', blurb: '传说中的超大杯，安东看了都沉默' }
+      ]
+    },
+    {
+      key: 'ammo',
+      title: '主用弹药',
+      sub: '炮口里塞的是什么',
+      items: [
+        { id: 'ap', label: 'AP', full: '全口径穿甲弹', w: 14, color: '#6b8f9e', blurb: '老老实实靠动能砸穿' },
+        { id: 'aphe', label: 'APHE', full: '穿甲爆破弹', w: 18, color: '#5e8f8a', blurb: '钻进去再炸，后效极佳' },
+        { id: 'apcr', label: 'APCR', full: '硬芯穿甲弹', w: 10, color: '#7b9e6f', blurb: '钨芯，垂直穿深高、斜穿拉胯' },
+        { id: 'apds', label: 'APDS', full: '脱壳穿甲弹', w: 10, color: '#8fa85e', blurb: '高速弹芯，弹道平直' },
+        { id: 'apfsds', label: 'APFSDS', full: '尾翼稳定脱壳穿甲弹', w: 12, color: '#b0a04a', blurb: '钢针，现代坦克的标配' },
+        { id: 'heat', label: 'HEAT', full: '破甲弹', w: 9, color: '#c0883f', blurb: '金属射流，不吃距离衰减' },
+        { id: 'heatfs', label: 'HEAT-FS', full: '尾翼稳定破甲弹', w: 7, color: '#c07a3f', blurb: '破甲 + 尾翼，精度更好' },
+        { id: 'hesh', label: 'HESH', full: '碎甲弹', w: 4, color: '#b0603f', blurb: '糊在装甲上炸，英系特产' },
+        { id: 'he', label: 'HE', full: '高爆弹', w: 12, color: '#a8503f', blurb: '超压杀人，不需要击穿' },
+        { id: 'atgm', label: 'ATGM', full: '反坦克导弹', w: 2, color: '#8c3f5f', blurb: '炮射导弹，指哪打哪' }
+      ]
+    },
+    {
+      key: 'engine',
+      title: '动力系统',
+      sub: '它靠什么跑起来',
+      items: [
+        { id: 'p_v8', label: '汽油 V8', w: 18, color: '#5f8fa8', span: [320, 680], blurb: '经典、好修、费油' },
+        { id: 'p_v12', label: '汽油 V12', w: 14, color: '#5f9fa8', span: [520, 900], blurb: '声浪好听，油耗感人' },
+        { id: 'd_v12', label: '柴油 V12', w: 16, color: '#6f9e7a', span: [600, 1150], blurb: '扭矩大、耐操、冒黑烟' },
+        { id: 'd_v6', label: '柴油 V6', w: 12, color: '#7aa86a', span: [260, 560], blurb: '小车最爱，省油耐用' },
+        { id: 'radial', label: '星型航空发动机', w: 6, color: '#a8924a', blurb: '飞机引擎塞进坦克，疯子设计', span: [700, 1250] },
+        { id: 'turbine', label: '燃气轮机', w: 3, color: '#b06a3f', span: [950, 1500], blurb: 'T-80 同款，启动像喷气机' },
+        { id: 'multi', label: '多机并联', w: 2, color: '#a04a5f', span: [420, 820], blurb: '两台不够就上四台' },
+        { id: 'hybrid', label: '柴电混动', w: 2, color: '#6a7fa8', span: [500, 900], blurb: '低调、安静、未来感' }
+      ]
+    },
+    {
+      key: 'armor',
+      title: '装甲防护',
+      sub: '挨打的时候靠什么活',
+      items: [
+        { id: 'rha', label: '均质钢', w: 30, color: '#6f7d86', mul: 1.0, blurb: 'RHA，最朴素的可靠' },
+        { id: 'cast', label: '铸造装甲', w: 18, color: '#7a7d78', mul: 0.95, blurb: '一体成型，圆润但略软' },
+        { id: 'weld', label: '焊接装甲', w: 14, color: '#82887a', mul: 1.05, blurb: '焊缝分明，结构更强' },
+        { id: 'spaced', label: '间隙装甲', w: 10, color: '#8a8f78', mul: 1.2, blurb: '两层钢板夹空气，专治破甲' },
+        { id: 'composite', label: '复合装甲', w: 8, color: '#7f8f6a', mul: 1.55, blurb: '陶瓷 + 钢 + 纤维，现代答案' },
+        { id: 'era', label: '爆炸反应装甲', w: 7, color: '#8f8f5a', mul: 1.42, blurb: '砖块外挂，先炸一波再说' },
+        { id: 'cage', label: '格栅装甲', w: 4, color: '#8f8a5a', mul: 0.78, blurb: '防 RPG 的栅栏，看着像床架' },
+        { id: 'junk', label: '农用钢板', w: 3, color: '#9e8a5a', mul: 0.36, blurb: '安东星特产，焊上就是装甲' }
+      ]
+    },
+    {
+      key: 'br',
+      title: '战斗权重',
+      sub: '系统觉得你该去哪个房间挨打',
+      items: [
+        { id: 'br10', label: '1.0', br: 1.0, w: 3, color: '#4f7f9e' },
+        { id: 'br20', label: '2.0', br: 2.0, w: 5, color: '#4f8f9e' },
+        { id: 'br30', label: '3.0', br: 3.0, w: 8, color: '#4f9f8f' },
+        { id: 'br40', label: '4.0', br: 4.0, w: 11, color: '#5fa87a' },
+        { id: 'br50', label: '5.0', br: 5.0, w: 13, color: '#7aa86a' },
+        { id: 'br60', label: '6.0', br: 6.0, w: 13, color: '#9ea85a' },
+        { id: 'br70', label: '7.0', br: 7.0, w: 12, color: '#b89a4a' },
+        { id: 'br80', label: '8.0', br: 8.0, w: 10, color: '#b8863f' },
+        { id: 'br90', label: '9.0', br: 9.0, w: 8, color: '#b0703f' },
+        { id: 'br100', label: '10.0', br: 10.0, w: 6, color: '#a85a4a' },
+        { id: 'br110', label: '11.0', br: 11.0, w: 4, color: '#a04a5a' },
+        { id: 'br120', label: '12.0', br: 12.0, w: 3, color: '#8f3f6a' }
+      ]
+    },
+    {
+      key: 'trait',
+      title: '特色模块',
+      sub: '最后一件安东的礼物',
+      items: [
+        { id: 'none', label: '裸车', w: 14, color: '#6f7d76', blurb: '什么都没有，全靠技术', mod: {} },
+        { id: 'vstab', label: '垂直稳定器', w: 12, color: '#5f8f7a', blurb: '移动中也能瞄个大概', mod: { fire: 3 } },
+        { id: 'bstab', label: '双向稳定器', w: 9, color: '#5f9f7a', blurb: '行进间射击像站着打', mod: { fire: 6 } },
+        { id: 'autoload', label: '自动装弹机', w: 8, color: '#6f9f6a', blurb: '装填手可以下岗了', mod: { fire: 7 } },
+        { id: 'lrf', label: '激光测距仪', w: 10, color: '#6a8fa8', blurb: '第一发就能命中', mod: { fire: 3 } },
+        { id: 'thermal', label: '热成像', w: 7, color: '#5f7fa8', blurb: '夜里也能看穿一切', mod: { fire: 2, mob: 2 } },
+        { id: 'smoke', label: '烟幕弹', w: 12, color: '#7a8f8f', blurb: '打不过就跑，跑不掉就藏', mod: { mob: 3 } },
+        { id: 'nv', label: '夜视仪', w: 8, color: '#6a7a9e', blurb: '夜战不再抓瞎', mod: { fire: 1 } },
+        { id: 'addon', label: '附加装甲套件', w: 9, color: '#8f8a6a', blurb: '能焊的都焊上', mod: { armor: 8 } },
+        { id: 'magic', label: '安东星特产', w: 3, color: '#a05f5f', blurb: '植物反应装甲 / 魔法跳弹，说不清原理', mod: { armor: 6, fire: 3 } }
+      ]
+    }
+  ];
+
+  /* ---------------- 类型 / 装甲 / 弹药 数值表 ---------------- */
+  var CLASS_NUM = {
+    mt:    { weight: 36, armorBase: 82,  crew: 5, label: '中型坦克' },
+    ht:    { weight: 62, armorBase: 132, crew: 5, label: '重型坦克' },
+    lt:    { weight: 16, armorBase: 46,  crew: 4, label: '轻型坦克' },
+    td:    { weight: 48, armorBase: 112, crew: 4, label: '坦克歼击车' },
+    spg:   { weight: 38, armorBase: 58,  crew: 6, label: '自行火炮' },
+    spaa:  { weight: 24, armorBase: 36,  crew: 4, label: '自行高炮' },
+    wheel: { weight: 13, armorBase: 26,  crew: 3, label: '轮式装甲车' }
+  };
+
+  var AMMO_MUL = {
+    ap: 0.76, aphe: 0.86, apcr: 0.8, apds: 0.9, apfsds: 1.0,
+    heat: 0.85, heatfs: 0.92, hesh: 0.88, he: 0.55, atgm: 1.0
+  };
+
+  var AMMO_MIN_MM = { apfsds: 100, atgm: 100, heatfs: 75, apds: 57, apcr: 30, hesh: 75, heat: 45 };
+
+  /* ---------------- 候选过滤（约束联动） ---------------- */
+  function candidatesFor(step, state) {
+    if (step.key === 'caliber') {
+      var cls = state.cls && state.cls.id;
+      if (cls === 'spaa') return step.items.filter(function (i) { return i.mm <= 40; });
+      if (cls === 'spg') return step.items.filter(function (i) { return i.mm >= 122; });
+      if (cls === 'wheel') return step.items.filter(function (i) { return i.mm >= 20 && i.mm <= 105; });
+      return step.items;
+    }
+    if (step.key === 'ammo') {
+      var mm = state.caliber ? state.caliber.mm : 999;
+      return step.items.filter(function (i) {
+        var need = AMMO_MIN_MM[i.id];
+        return !need || mm >= need;
+      });
+    }
+    return step.items;
+  }
+
+  /* ---------------- 加权抽取 ---------------- */
+  function totalWeight(items) {
+    var t = 0;
+    for (var i = 0; i < items.length; i++) t += items[i].w;
+    return t;
+  }
+
+  function pickWeighted(items, rng) {
+    var total = totalWeight(items);
+    var r = (rng || defaultRng())() * total;
+    for (var i = 0; i < items.length; i++) {
+      r -= items[i].w;
+      if (r <= 0) return i;
+    }
+    return items.length - 1;
+  }
+
+  function randIn(span, rng) {
+    return Math.round(span[0] + (rng || defaultRng())() * (span[1] - span[0]));
+  }
+
+  /* 抽一项：返回 {item, patches, note, candidates} */
+  function cloneItem(it) {
+    var o = {};
+    for (var k in it) o[k] = it[k];
+    return o;
+  }
+
+  function rollStep(stepKey, state, rng) {
+    var step = getStep(stepKey);
+    var cands = candidatesFor(step, state || {});
+    var idx = pickWeighted(cands, rng);
+    var item = cloneItem(cands[idx]);
+    var patches = [];
+    var note = '';
+
+    // 口径 → 类型修正：20/27mm 只配防空，超大杯只配自火
+    if (step.key === 'caliber') {
+      var cls = state.cls && state.cls.id;
+      if (item.aa && cls !== 'spaa') {
+        patches.push({ key: 'cls', id: 'spaa' });
+        note = '口径太小（' + item.label + '），载具类型修正为「自行高炮」';
+      }
+    }
+    return { item: item, patches: patches, note: note, candidates: cands, index: idx };
+  }
+
+  function getStep(key) {
+    for (var i = 0; i < STEPS.length; i++) if (STEPS[i].key === key) return STEPS[i];
+    return null;
+  }
+
+  /* 候选概率表（用于「概率/权重」面板） */
+  function oddsFor(stepKey, state) {
+    var step = getStep(stepKey);
+    var cands = candidatesFor(step, state || {});
+    var total = totalWeight(cands);
+    return cands.map(function (i) {
+      return {
+        label: i.label, w: i.w, p: i.w / total,
+        deg: i.w / total * 360, color: i.color, blurb: i.blurb
+      };
+    });
+  }
+
+  /* ---------------- 结算：把抽取结果算成一台车 ---------------- */
+  function finishPick(pick, rng) {
+    var R = rng || defaultRng();
+    var cls = CLASS_NUM[pick.cls.id];
+    var mm = pick.caliber.mm;
+
+    // 功率
+    var hp = pick.engine.hp;
+    if (!hp) {
+      hp = randIn(pick.engine.span, R);
+      pick.engine.hp = hp;
+    }
+
+    // 重量 = 类型基准 + 口径 + 装甲修正
+    var mods = pick.trait.mod || {};
+    var weightT = cls.weight + (mm - 20) / 435 * 18 + (mods.armor || 0) * 0.35;
+    weightT = Math.round(weightT * 10) / 10;
+
+    // 装甲厚度
+    var armorMm = pick.armor.mm;
+    if (!armorMm) {
+      armorMm = Math.round(cls.armorBase * pick.armor.mul * (0.85 + R() * 0.3));
+      pick.armor.mm = armorMm;
+    }
+
+    // 火力
+    var calScore = clamp(Math.log(mm / 15) / Math.log(455 / 15) * 100, 0, 100);
+    var ammoScore = (AMMO_MUL[pick.ammo.id] || 0.7) * 100;
+    var fire = clamp(0.68 * calScore + 0.32 * ammoScore + (mods.fire || 0) + 6, 0, 100);
+
+    // 机动
+    var pt = hp / weightT;
+    var mob = clamp(pt * 4.2 + (mods.mob || 0), 0, 100);
+
+    // 防护（等效厚度）
+    var eff = armorMm * (1 + (pick.armor.mul - 1) * 0.9) + (mods.armor || 0) * 4;
+    var armor = clamp(eff / 3.6, 0, 100);
+
+    // 综合
+    var total = clamp(fire * 0.4 + mob * 0.3 + armor * 0.3 - (pick.br.br - 6) * 2, 0, 100);
+
+    var stats = {
+      hp: hp, weightT: weightT, pt: round1(pt),
+      armorMm: armorMm, effArmor: Math.round(eff),
+      fire: Math.round(fire), mob: Math.round(mob), armor: Math.round(armor),
+      total: Math.round(total)
+    };
+    pick.stats = stats;
+    return stats;
+  }
+
+  /* 把「需要随机数值」的项（功率/装甲厚度）就地落值，供 UI 边抽边展示 */
+  function materialize(stepKey, item, state, rng) {
+    var R = rng || defaultRng();
+    if (stepKey === 'engine' && !item.hp) item.hp = randIn(item.span, R);
+    if (stepKey === 'armor' && !item.mm) {
+      var cls = CLASS_NUM[(state && state.cls && state.cls.id) || 'mt'];
+      item.mm = Math.round(cls.armorBase * item.mul * (0.85 + R() * 0.3));
+    }
+    return item;
+  }
+
+  /* ---------------- 稀有度（按抽中各步概率的信息量） ---------------- */
+  function rarityOf(pick, state) {
+    var acc = 0, n = 0;
+    for (var i = 0; i < STEPS.length; i++) {
+      var key = STEPS[i].key;
+      var got = pick[key];
+      if (!got) continue;
+      var cands = candidatesFor(STEPS[i], state || {});
+      var total = totalWeight(cands);
+      var hit = null;
+      for (var j = 0; j < cands.length; j++) if (cands[j].id === got.id) hit = cands[j];
+      var p = hit ? hit.w / total : 0.5;
+      acc += -Math.log(p);
+      n++;
+    }
+    var r = n ? acc / n : 1.4;
+    return r;
+  }
+
+  var GRADES = [
+    { key: 'common', name: '常见', color: '#8f9e96', min: 0,    rank: 0 },
+    { key: 'fine',   name: '精良', color: '#5fa87a', min: 1.97, rank: 1 },
+    { key: 'rare',   name: '稀有', color: '#4f8fd0', min: 2.15, rank: 2 },
+    { key: 'epic',   name: '史诗', color: '#a06fd0', min: 2.35, rank: 3 },
+    { key: 'legend', name: '传说', color: '#e0a63a', min: 2.55, rank: 4 }
+  ];
+
+  function gradeOf(r, pick) {
+    var g = GRADES[0];
+    for (var i = 0; i < GRADES.length; i++) if (r >= GRADES[i].min) g = GRADES[i];
+    // 惊喜条款：抽到超稀有项直接抬级
+    if (pick) {
+      var rareCount = 0;
+      for (var k in pick) {
+        var it = pick[k];
+        if (it && typeof it === 'object' && typeof it.w === 'number' && it.w <= 2) rareCount++;
+      }
+      var ultra = pick.caliber && (pick.caliber.id === 'c380' || pick.caliber.id === 'c455');
+      if (rareCount >= 2) return GRADES[4];
+      if (ultra && g.rank < 3) return GRADES[3];
+    }
+    return g;
+  }
+
+  /* ---------------- 称号 ---------------- */
+  function titleOf(pick) {
+    var s = pick.stats || {};
+    var hi = [
+      ['fire', s.fire], ['mob', s.mob], ['armor', s.armor]
+    ].sort(function (a, b) { return b[1] - a[1]; });
+    if ((s.fire || 0) > 78 && (s.mob || 0) > 62 && (s.armor || 0) > 62) return '六边形战士';
+    if (hi[0][0] === 'fire' && hi[0][1] >= 80) return '一炮入魂';
+    if (hi[0][0] === 'armor' && hi[0][1] >= 80) return '铁王八';
+    if (hi[0][0] === 'mob' && hi[0][1] >= 78) return '飞毛腿';
+    if ((s.total || 0) < 34) return '安东的怜悯';
+    if ((s.fire || 0) < 30) return '移动掩体';
+    return '标准量产车';
+  }
+
+  /* 车名：系别简称 + BR + 类型 + 口径 */
+  function nameOf(pick) {
+    return pick.nation.label + ' ' + pick.br.label + ' ' + pick.cls.label + ' · ' + pick.caliber.label;
+  }
+
+  /* 一句话报告（可复制分享） */
+  function reportOf(pick) {
+    var s = pick.stats;
+    var g = gradeOf(pick.rarity, pick);
+    var lines = [
+      '【战雷转盘】' + nameOf(pick) + ' · ' + g.name + ' · ' + titleOf(pick),
+      '系别：' + pick.nation.label + '｜类型：' + pick.cls.label,
+      '主炮：' + pick.caliber.label + '｜弹药：' + pick.ammo.full,
+      '动力：' + pick.engine.label + ' ' + s.hp + ' 马力｜重量：' + s.weightT + ' 吨（' + s.pt + ' 马力/吨）',
+      '防护：' + pick.armor.label + ' 正面 ' + s.armorMm + ' mm（等效 ' + s.effArmor + ' mm）',
+      '权重：' + pick.br.label + '｜特色：' + pick.trait.label,
+      '评分：火力 ' + s.fire + ' / 机动 ' + s.mob + ' / 防护 ' + s.armor + ' → 综合 ' + s.total
+    ];
+    return lines.join('\n');
+  }
+
+  return {
+    TAU: TAU,
+    STEPS: STEPS,
+    AMMO_MUL: AMMO_MUL,
+    GRADES: GRADES,
+    getStep: getStep,
+    clamp: clamp,
+    candidatesFor: candidatesFor,
+    totalWeight: totalWeight,
+    pickWeighted: pickWeighted,
+    rollStep: rollStep,
+    materialize: materialize,
+    oddsFor: oddsFor,
+    finishPick: finishPick,
+    rarityOf: rarityOf,
+    gradeOf: gradeOf,
+    titleOf: titleOf,
+    nameOf: nameOf,
+    reportOf: reportOf
+  };
+});
+</script>
+<script>/* 战雷转盘 · 界面层 */
+(function () {
+  'use strict';
+  var WT = window.WT;
+  var TAU = WT.TAU;
+  var STEPS = WT.STEPS;
+  var N = STEPS.length;
+
+  function $(id) { return document.getElementById(id); }
+  var cvs = $('wheel'), ctx = cvs.getContext('2d'), wrap = $('wheelWrap');
+
+  var state = {
+    step: 0,
+    pick: {},
+    ctxState: {},
+    layout: [],
+    rot: 0,
+    phase: 'idle',
+    highlight: -1,
+    sound: true
+  };
+
+  var size = 340, dpr = 1, lastTickAt = 0;
+
+  /* ============ 音效 ============ */
+  var Sfx = {
+    ac: null,
+    on: true,
+    ensure: function () {
+      if (!this.ac) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try { this.ac = new AC(); } catch (e) { return; }
+      }
+      if (this.ac.state === 'suspended') { try { this.ac.resume(); } catch (e) {} }
+    },
+    tone: function (freq, dur, type, vol, at) {
+      if (!this.on || !this.ac) return;
+      var t = at || this.ac.currentTime;
+      try {
+        var o = this.ac.createOscillator(), g = this.ac.createGain();
+        o.type = type || 'square';
+        o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol || 0.05, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(this.ac.destination);
+        o.start(t); o.stop(t + dur + 0.03);
+      } catch (e) {}
+    },
+    tick: function () {
+      var now = Date.now();
+      if (now - lastTickAt < 34) return;
+      lastTickAt = now;
+      this.tone(1450 + Math.random() * 120, 0.028, 'square', 0.035);
+    },
+    win: function () {
+      if (!this.ac) return;
+      var self = this, t = this.ac.currentTime;
+      [523, 659, 784, 1047].forEach(function (f, i) { self.tone(f, 0.2, 'triangle', 0.075, t + i * 0.085); });
+    },
+    hit: function () { this.tone(320, 0.12, 'triangle', 0.06); }
+  };
+
+  function vibrate(ms) {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+  }
+
+  /* ============ 颜色工具 ============ */
+  function hexToRgb(hex) {
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function shade(hex, k) {
+    var c = hexToRgb(hex), out = [];
+    for (var i = 0; i < 3; i++) {
+      var v = k >= 0 ? c[i] + (255 - c[i]) * k : c[i] * (1 + k);
+      out.push(Math.max(0, Math.min(255, Math.round(v))));
+    }
+    return 'rgb(' + out.join(',') + ')';
+  }
+
+  /* ============ 布局 ============ */
+  function buildLayout(items) {
+    var total = 0, i;
+    for (i = 0; i < items.length; i++) total += items[i].w;
+    var acc = 0, out = [];
+    for (i = 0; i < items.length; i++) {
+      var ang = items[i].w / total * TAU;
+      out.push({ item: items[i], start: acc, angle: ang, mid: acc + ang / 2, share: items[i].w / total });
+      acc += ang;
+    }
+    return out;
+  }
+
+  function resize() {
+    var w = wrap.clientWidth || 340;
+    size = Math.max(240, Math.round(w));
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cvs.width = Math.round(size * dpr);
+    cvs.height = Math.round(size * dpr);
+    // 老 WebView 不支持 aspect-ratio 时兜底撑高
+    if (!window.CSS || !CSS.supports || !CSS.supports('aspect-ratio', '1/1')) {
+      wrap.style.height = size + 'px';
+    }
+    draw();
+  }
+
+  /* ============ 绘制 ============ */
+  function draw() {
+    var S = size, cx = S / 2, cy = S / 2, R = S / 2 - 3;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, S, S);
+
+    var hubR = R * 0.335;
+    var L = state.layout;
+    var i, seg;
+
+    // 底盘
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU);
+    ctx.fillStyle = '#0b100e'; ctx.fill();
+
+    // 扇区
+    for (i = 0; i < L.length; i++) {
+      seg = L[i];
+      var a0 = -Math.PI / 2 + state.rot + seg.start;
+      var a1 = a0 + seg.angle;
+      var hi = i === state.highlight;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, R - 3, a0, a1);
+      ctx.closePath();
+      var g = ctx.createRadialGradient(cx, cy, hubR, cx, cy, R - 3);
+      g.addColorStop(0, shade(seg.item.color, hi ? 0.34 : 0.16));
+      g.addColorStop(1, shade(seg.item.color, hi ? 0.08 : -0.28));
+      ctx.fillStyle = g;
+      if (hi) { ctx.shadowColor = seg.item.color; ctx.shadowBlur = 22; }
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      if (hi) {
+        ctx.strokeStyle = 'rgba(255,255,255,.9)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+    }
+
+    // 分隔线
+    ctx.strokeStyle = 'rgba(6,9,8,.75)';
+    ctx.lineWidth = 1;
+    for (i = 0; i < L.length; i++) {
+      var aa = -Math.PI / 2 + state.rot + L[i].start;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(aa) * hubR, cy + Math.sin(aa) * hubR);
+      ctx.lineTo(cx + Math.cos(aa) * (R - 3), cy + Math.sin(aa) * (R - 3));
+      ctx.stroke();
+    }
+
+    // 文字
+    for (i = 0; i < L.length; i++) {
+      seg = L[i];
+      var arcLen = seg.angle * (R * 0.74);
+      if (arcLen < 9.5) continue;
+      var fs = Math.max(9, Math.min(15, arcLen * 0.62));
+      var mid = -Math.PI / 2 + state.rot + seg.mid;
+      var flipped = Math.cos(mid) < 0;
+      var label = seg.item.label;
+      if (arcLen < 27 && seg.item.short) label = seg.item.short;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid);
+      if (flipped) ctx.rotate(Math.PI);
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 ' + fs.toFixed(1) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      var maxW = R - hubR - 14;
+      var guard = 0;
+      while (ctx.measureText(label).width > maxW && label.length > 2 && guard++ < 12) {
+        label = label.slice(0, -1);
+      }
+      var hii = i === state.highlight;
+      ctx.fillStyle = hii ? '#0b0f0d' : 'rgba(255,255,255,.94)';
+      if (hii) {
+        ctx.shadowColor = 'rgba(255,255,255,.6)'; ctx.shadowBlur = 6;
+      }
+      var x = flipped ? -(R - 15) : (R - 15);
+      ctx.textAlign = flipped ? 'left' : 'right';
+      ctx.fillText(label, x, 0);
+      ctx.restore();
+    }
+
+    // 环
+    ctx.beginPath(); ctx.arc(cx, cy, R - 1.5, 0, TAU);
+    ctx.strokeStyle = 'rgba(230,178,60,.34)'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, hubR + 1, 0, TAU);
+    ctx.strokeStyle = 'rgba(230,178,60,.2)'; ctx.lineWidth = 1.4; ctx.stroke();
+
+    // 中心底
+    ctx.beginPath(); ctx.arc(cx, cy, hubR, 0, TAU);
+    ctx.fillStyle = '#0b100e'; ctx.fill();
+  }
+
+  /* ============ 指针指向 ============ */
+  function indexAtPointer() {
+    var L = state.layout;
+    if (!L.length) return -1;
+    var a = ((-state.rot) % TAU + TAU) % TAU;
+    for (var i = 0; i < L.length; i++) {
+      if (a >= L[i].start && a < L[i].start + L[i].angle) return i;
+    }
+    return L.length - 1;
+  }
+
+  function targetRotation(index) {
+    var seg = state.layout[index];
+    var want = -seg.mid;
+    var cur = state.rot;
+    var delta = ((want - cur) % TAU + TAU) % TAU;
+    var turns = 5 + Math.random() * 2.4;
+    return cur + delta + TAU * turns;
+  }
+
+  function animate(from, to, dur, onFrame, onDone) {
+    var t0 = null;
+    function frame(now) {
+      if (t0 === null) t0 = now;
+      var t = Math.min(1, (now - t0) / dur);
+      var e = 1 - Math.pow(1 - t, 4);
+      onFrame(from + (to - from) * e);
+      if (t < 1) requestAnimationFrame(frame);
+      else if (onDone) onDone();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ============ 渲染：步骤条 / 属性表 ============ */
+  function renderSteps() {
+    var box = $('steps');
+    box.innerHTML = STEPS.map(function (s, i) {
+      var cls = i < state.step ? 'done' : (i === state.step ? 'cur' : '');
+      return '<button class="step ' + cls + '" data-step="' + i + '">' +
+        '<div class="n">' + (i + 1) + '</div><div class="t">' + s.title + '</div></button>';
+    }).join('');
+  }
+
+  function renderAttrs(popKey) {
+    var box = $('attrs');
+    box.innerHTML = STEPS.map(function (s) {
+      var it = state.pick[s.key];
+      var cls = it ? 'filled' : '';
+      if (it && s.key === popKey) cls += ' pop';
+      var color = it ? it.color : 'var(--line)';
+      var txt = it ? (s.key === 'engine' ? (it.label + ' ' + it.hp + ' 马力')
+        : s.key === 'armor' ? (it.label + ' ' + it.mm + ' mm')
+        : it.label) : '待抽取';
+      return '<li class="' + cls + '">' +
+        '<span class="k">' + s.title + '</span>' +
+        '<span class="v">' + esc(txt) + '</span>' +
+        '<span class="sw" style="background:' + color + ';color:' + color + '"></span>' +
+        '</li>';
+    }).join('');
+    $('progress').textContent = state.step + ' / ' + N;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function updateHub() {
+    var idx = $('hubIdx'), t = $('hubTitle'), sub = $('hubSub'), tip = $('tip');
+    if (state.step >= N) {
+      idx.textContent = '已完成';
+      t.textContent = '出　车';
+      sub.textContent = '点击查看结果';
+      tip.textContent = '8 项属性已抽满';
+      return;
+    }
+    var s = STEPS[state.step];
+    idx.textContent = '第 ' + (state.step + 1) + ' / ' + N + ' 项';
+    t.textContent = s.title;
+    sub.textContent = '点击抽取';
+    tip.textContent = s.sub;
+  }
+
+  function setBusy(b) {
+    $('btnSpin').disabled = b;
+    $('btnAll').disabled = b;
+    $('btnReset').disabled = b;
+    $('wheelWrap').classList.toggle('spinning', b);
+  }
+
+  /* ============ 抽取 ============ */
+  function spinOnce(dur, done) {
+    if (state.phase === 'spin') { if (done) done(); return; }
+    if (state.phase === 'done') { showResult(state.pick); if (done) done(); return; }
+
+    var step = STEPS[state.step];
+    var cands = WT.candidatesFor(step, state.ctxState);
+    state.layout = buildLayout(cands);
+    state.highlight = -1;
+
+    var res = WT.rollStep(step.key, state.ctxState);
+    var to = targetRotation(res.index);
+    var from = state.rot;
+
+    state.phase = 'spin';
+    setBusy(true);
+    Sfx.ensure();
+
+    var prevHi = indexAtPointer();
+    animate(from, to, dur || 3200, function (v) {
+      state.rot = v % TAU;
+      var hi = indexAtPointer();
+      if (hi !== prevHi) { prevHi = hi; Sfx.tick(); }
+      draw();
+    }, function () {
+      state.rot = ((to % TAU) + TAU) % TAU;
+      state.highlight = res.index;
+      draw();
+      Sfx.hit();
+      vibrate(14);
+      commit(res, step);
+      state.phase = state.step >= N ? 'done' : 'idle';
+      setBusy(false);
+      if (done) done();
+    });
+  }
+
+  function commit(res, step) {
+    state.ctxState[step.key] = res.item;
+    WT.materialize(step.key, res.item, state.ctxState);
+    state.pick[step.key] = res.item;
+
+    // 约束修正
+    for (var i = 0; i < res.patches.length; i++) {
+      var p = res.patches[i];
+      var s = WT.getStep(p.key);
+      var target = null;
+      for (var j = 0; j < s.items.length; j++) if (s.items[j].id === p.id) target = s.items[j];
+      if (target) { state.pick[p.key] = target; state.ctxState[p.key] = target; }
+    }
+
+    state.step++;
+    renderSteps();
+    renderAttrs(step.key);
+    updateHub();
+
+    if (res.note) toast(res.note, true);
+
+    if (state.step < N) {
+      var next = STEPS[state.step];
+      state.layout = buildLayout(WT.candidatesFor(next, state.ctxState));
+      state.highlight = -1;
+      state.rot = state.rot % TAU;
+      draw();
+    } else {
+      finish();
+    }
+  }
+
+  function rollAll() {
+    if (state.phase === 'spin') return;
+    if (state.phase === 'done') { showResult(state.pick); return; }
+    spinOnce(680, function () {
+      if (state.phase === 'done') return;
+      setTimeout(rollAll, 110);
+    });
+  }
+
+  /* ============ 结算 ============ */
+  function finish() {
+    var pick = state.pick;
+    WT.finishPick(pick);
+    pick.rarity = WT.rarityOf(pick, state.ctxState);
+    pick.grade = WT.gradeOf(pick.rarity, pick);
+    pick.title = WT.titleOf(pick);
+    pick.name = WT.nameOf(pick);
+    renderAttrs();
+    Sfx.win();
+    vibrate([16, 40, 24]);
+    saveHistory(pick);
+    setTimeout(function () { showResult(pick); }, 420);
+  }
+
+  function bar(color, label, val) {
+    return '<div class="bar-row"><span class="lbl">' + label + '</span>' +
+      '<span class="track"><span class="fill" data-w="' + val + '" style="background:' + color + '"></span></span>' +
+      '<span class="num">' + val + '</span></div>';
+  }
+
+  function showResult(pick) {
+    var g = pick.grade, st = pick.stats;
+    var rows = [
+      ['系别', pick.nation.label],
+      ['类型', pick.cls.label],
+      ['主炮', pick.caliber.label + '（' + pick.ammo.full + '）'],
+      ['动力', pick.engine.label + ' · ' + st.hp + ' 马力'],
+      ['重量', st.weightT + ' 吨 · ' + st.pt + ' 马力/吨'],
+      ['防护', pick.armor.label + ' · 正面 ' + st.armorMm + 'mm · 等效 ' + st.effArmor + 'mm'],
+      ['权重', pick.br.label],
+      ['特色', pick.trait.label]
+    ].map(function (r) {
+      return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>';
+    }).join('');
+
+    var html =
+      '<button class="close" data-act="close">✕</button>' +
+      '<div class="result">' +
+      '<div class="grade" style="color:' + g.color + '">● ' + g.name + '</div>' +
+      '<div class="carname">' + esc(pick.name) + '</div>' +
+      '<div class="nick">「' + esc(pick.title) + '」</div>' +
+      '<div class="score-big"><b>' + st.total + '</b><span>综合评价 / 100</span></div>' +
+      '<div class="bars">' +
+      bar('linear-gradient(90deg,#b8402f,#e6733c)', '火力', st.fire) +
+      bar('linear-gradient(90deg,#3f7fa8,#5fc8d8)', '机动', st.mob) +
+      bar('linear-gradient(90deg,#4f7a4f,#8fc86a)', '防护', st.armor) +
+      '</div>' +
+      '<dl class="kv">' + rows + '</dl>' +
+      '<div class="actions">' +
+      '<button class="btn primary" data-act="copy">复制战报</button>' +
+      '<button class="btn ghost" data-act="again">再来一台</button>' +
+      '</div></div>';
+
+    openSheet(html);
+    // 进度条动画
+    requestAnimationFrame(function () {
+      var fills = document.querySelectorAll('#sheet .fill');
+      for (var i = 0; i < fills.length; i++) fills[i].style.width = fills[i].getAttribute('data-w') + '%';
+    });
+    sheetHandler = function (act) {
+      if (act === 'copy') doCopy(pick);
+      if (act === 'again') { closeSheet(); resetAll(true); }
+    };
+  }
+
+  /* ============ 概率表 ============ */
+  function showOdds(stepIndex) {
+    var si = typeof stepIndex === 'number' ? stepIndex : state.step;
+    if (si >= N) si = N - 1;
+    var step = STEPS[si];
+    var odds = WT.oddsFor(step.key, state.ctxState);
+    var rows = odds.map(function (o) {
+      return '<li><span class="sw" style="background:' + o.color + '"></span>' +
+        '<span class="nm">' + esc(o.label) + '</span>' +
+        '<span class="w">权重 ' + o.w + '</span>' +
+        '<span class="p">' + (o.p * 100).toFixed(o.p < 0.01 ? 2 : 1) + '%</span></li>';
+    }).join('');
+    openSheet(
+      '<button class="close" data-act="close">✕</button>' +
+      '<h2>' + esc(step.title) + ' · 权重表</h2>' +
+      '<div class="sub">' + esc(step.sub) + '</div>' +
+      '<ul class="odds-list">' + rows + '</ul>' +
+      '<div class="odds-note">扇区角度按权重分配，抽取概率与扇区面积一致；' +
+      '口径与载具类型、弹药与口径之间存在联动约束，实际概率按可用候选重新归一。</div>'
+    );
+    sheetHandler = null;
+  }
+
+  /* ============ 历史 ============ */
+  var HKEY = 'wt_wheel_history_v1';
+
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveHistory(pick) {
+    var list = loadHistory();
+    list.unshift({
+      t: Date.now(),
+      name: pick.name,
+      grade: pick.grade.name,
+      color: pick.grade.color,
+      score: pick.stats.total,
+      title: pick.title,
+      report: WT.reportOf(pick)
+    });
+    if (list.length > 30) list = list.slice(0, 30);
+    try { localStorage.setItem(HKEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function showHistory() {
+    var list = loadHistory();
+    if (!list.length) {
+      openSheet('<button class="close" data-act="close">✕</button><h2>历史记录</h2>' +
+        '<div class="sub">抽完一台车就会自动记在这里</div><div class="empty">还没有记录</div>');
+      sheetHandler = null;
+      return;
+    }
+    var rows = list.map(function (r) {
+      var d = new Date(r.t);
+      var hm = ('0' + d.getMonth()).slice(-2) + '/' + ('0' + d.getDate()).slice(-2) + ' ' +
+        ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      return '<li><span class="time">' + hm + '</span>' +
+        '<span class="nm" style="color:' + r.color + '">' + esc(r.name) + '</span>' +
+        '<span class="sc">' + r.score + '</span></li>';
+    }).join('');
+    openSheet('<button class="close" data-act="close">✕</button><h2>历史记录</h2>' +
+      '<div class="sub">本机保存最近 ' + list.length + ' 台</div>' +
+      '<ul class="hist">' + rows + '</ul>');
+    sheetHandler = null;
+  }
+
+  /* ============ 弹层 / toast ============ */
+  var sheetHandler = null;
+
+  function openSheet(html) {
+    $('sheet').innerHTML = html;
+    $('mask').classList.add('on');
+  }
+  function closeSheet() {
+    $('mask').classList.remove('on');
+    sheetHandler = null;
+  }
+  function toast(msg, gold) {
+    var box = $('toastWrap');
+    var el = document.createElement('div');
+    el.className = 'toast' + (gold ? ' gold' : '');
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function () {
+      el.classList.add('out');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+    }, 2100);
+  }
+
+  /* ============ 复制 ============ */
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:.02;padding:0;border:0';
+    document.body.appendChild(ta);
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (sel) sel.removeAllRanges();
+    var ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function doCopy(pick) {
+    var text = WT.reportOf(pick);
+    function fallback() {
+      openSheet('<button class="close" data-act="close">✕</button><h2>手动复制</h2>' +
+        '<div class="sub">长按下面文本框全选后复制</div>' +
+        '<textarea id="manualTa" style="width:100%;height:220px;background:#0b100e;color:#e8eee9;' +
+        'border:1px solid #33413a;border-radius:10px;padding:10px;font-size:13px;line-height:1.6">' +
+        esc(text) + '</textarea>');
+      sheetHandler = null;
+      var ta = $('manualTa');
+      if (ta) { ta.focus(); ta.select(); }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast('战报已复制');
+      }, fallback);
+      return;
+    }
+    if (legacyCopy(text)) toast('战报已复制');
+    else fallback();
+  }
+
+  /* ============ 重置 ============ */
+  function resetAll(silent) {
+    if (!silent && state.step > 0 && state.step < N) {
+      // 用弹层确认，避免原生 confirm 在部分 WebView 里被拦
+      openSheet('<button class="close" data-act="close">✕</button><h2>重新开始？</h2>' +
+        '<div class="sub">当前进度会被清空</div>' +
+        '<div class="actions"><button class="btn primary" data-act="reset-yes">重新开始</button>' +
+        '<button class="btn ghost" data-act="close">算了</button></div>');
+      sheetHandler = function (act) { if (act === 'reset-yes') { closeSheet(); resetAll(true); } };
+      return;
+    }
+    state.step = 0;
+    state.pick = {};
+    state.ctxState = {};
+    state.highlight = -1;
+    state.rot = 0;
+    state.phase = 'idle';
+    state.layout = buildLayout(WT.candidatesFor(STEPS[0], state.ctxState));
+    renderSteps();
+    renderAttrs();
+    updateHub();
+    setBusy(false);
+    draw();
+    if (!silent) toast('已重置');
+  }
+
+  /* ============ 事件 ============ */
+  function bind() {
+    $('btnSpin').addEventListener('click', function () {
+      Sfx.ensure();
+      spinOnce(3200);
+    });
+    $('btnAll').addEventListener('click', function () {
+      Sfx.ensure();
+      rollAll();
+    });
+    $('btnReset').addEventListener('click', function () { resetAll(false); });
+    $('btnOdds').addEventListener('click', function () { showOdds(); });
+    $('btnHistory').addEventListener('click', showHistory);
+    $('btnSound').addEventListener('click', function () {
+      state.sound = !state.sound;
+      Sfx.on = state.sound;
+      this.classList.toggle('on', state.sound);
+      try { localStorage.setItem('wt_wheel_sound', state.sound ? '1' : '0'); } catch (e) {}
+      if (state.sound) { Sfx.ensure(); Sfx.hit(); }
+    });
+
+    $('steps').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.step') : null;
+      if (!b) return;
+      showOdds(parseInt(b.getAttribute('data-step'), 10));
+    });
+
+    // 点击转盘 = 抽
+    cvs.addEventListener('click', function () {
+      Sfx.ensure();
+      if (state.phase === 'idle') spinOnce(3200);
+      else if (state.phase === 'done') showResult(state.pick);
+    });
+
+    $('mask').addEventListener('click', function (e) {
+      if (e.target === this) { closeSheet(); return; }
+      var t = e.target;
+      while (t && t !== this) {
+        if (t.getAttribute && t.getAttribute('data-act')) {
+          var act = t.getAttribute('data-act');
+          if (act === 'close') { closeSheet(); return; }
+          if (sheetHandler) sheetHandler(act);
+          return;
+        }
+        t = t.parentNode;
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeSheet();
+      if (e.key === ' ' && state.phase === 'idle' && !$('mask').classList.contains('on')) {
+        e.preventDefault();
+        Sfx.ensure();
+        spinOnce(3200);
+      }
+    });
+
+    var rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(resize, 120);
+    });
+    if (window.screen && screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', function () { setTimeout(resize, 200); });
+    }
+  }
+
+  /* ============ 启动 ============ */
+  function boot() {
+    try {
+      state.sound = localStorage.getItem('wt_wheel_sound') !== '0';
+    } catch (e) {}
+    Sfx.on = state.sound;
+    $('btnSound').classList.toggle('on', state.sound);
+
+    state.layout = buildLayout(WT.candidatesFor(STEPS[0], state.ctxState));
+    renderSteps();
+    renderAttrs();
+    updateHub();
+    bind();
+    resize();
+    // 等字体/布局稳定再量一次
+    setTimeout(resize, 120);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
