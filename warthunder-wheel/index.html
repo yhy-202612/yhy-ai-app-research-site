@@ -411,6 +411,55 @@ ul{list-style:none}
 .tag.down{color:#5fa87a}
 .tag.mid{color:#8a9a92}
 
+/* ===== 模式设置 ===== */
+.set-row{
+  display:flex;align-items:flex-start;gap:14px;
+  padding:13px 0;border-bottom:1px dashed rgba(255,255,255,.06);
+}
+.set-row:last-of-type{border-bottom:none}
+.set-txt{flex:1;min-width:0}
+.set-txt b{font-size:13.5px;display:block;margin-bottom:5px;letter-spacing:.02em}
+.set-txt p{font-size:11.5px;line-height:1.68;color:var(--dim2)}
+.sw-btn{
+  flex:0 0 46px;width:46px;height:26px;border-radius:99px;
+  border:1px solid var(--line2);background:#141b18;position:relative;
+  margin-top:2px;transition:background .18s,border-color .18s;
+}
+.sw-btn i{
+  position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+  background:#6f7d76;transition:transform .18s,background .18s;
+}
+.sw-btn.on{background:rgba(230,178,60,.16);border-color:rgba(230,178,60,.55)}
+.sw-btn.on i{transform:translateX(20px);background:linear-gradient(160deg,var(--gold2),var(--gold))}
+
+/* ===== 载具档案 ===== */
+.veh-btn{
+  margin:-2px 0 10px;padding:5px 11px;border-radius:99px;
+  border:1px solid var(--line2);background:#18211d;color:#b9c8bf;font-size:11.5px;
+}
+.veh-btn:active{transform:scale(.96)}
+.veh-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px}
+.veh-name{font-size:16px;font-weight:600;letter-spacing:.02em}
+.veh-badge{font-size:10.5px;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.veh-badge.real{color:#6ec08a}
+.veh-badge.fic{color:var(--gold)}
+.veh-note{
+  font-size:11.5px;line-height:1.72;color:var(--dim2);margin:8px 0 12px;
+  padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.03);
+  border-left:2px solid rgba(230,178,60,.5);
+}
+.veh-tip{font-size:10.5px;line-height:1.72;color:var(--dim2);margin-top:12px}
+.attrs li.fic .v{color:var(--gold)}
+.grp-body .cell.wide{
+  grid-column:1 / -1;display:block;
+  padding:7px 0;
+}
+.grp-body .cell.wide .ck{display:block;margin-bottom:3px;font-size:11px;letter-spacing:.04em}
+.grp-body .cell.wide .cv{
+  display:block;text-align:left;font-weight:500;line-height:1.62;
+  white-space:normal;overflow-wrap:anywhere;
+}
+
 </style>
 </head>
 <body>
@@ -425,6 +474,7 @@ ul{list-style:none}
       </div>
     </div>
     <div class="tools">
+      <button class="tool" id="btnSettings" title="暴率增加模式 / 符合国别">设置</button>
       <button class="tool" id="btnOdds" title="查看当前转盘的权重与概率">概率</button>
       <button class="tool" id="btnHistory" title="最近抽到的车">历史</button>
       <button class="tool on" id="btnSound" title="音效开关">音效</button>
@@ -831,6 +881,29 @@ ul{list-style:none}
     return items.length - 1;
   }
 
+  /* 欧皇模式（暴率增加）：把权重向均值收缩，稀有项（权重低）占比上升，常见项下降。
+     关键：这是"朝着均值靠拢"的线性变换，权重总和不变，且不会出现越界放大。 */
+  function pickWeightedLucky(items, rng, boost) {
+    var k = boost == null ? 0.75 : boost;
+    var n = items.length, sum = 0, i;
+    if (!n) return 0;
+    for (i = 0; i < n; i++) sum += items[i].w;
+    var mean = sum / n;
+    var ws = [], total = 0;
+    for (i = 0; i < n; i++) {
+      var w2 = items[i].w + k * (mean - items[i].w);
+      if (w2 < 0.0001) w2 = 0.0001;
+      ws.push(w2); total += w2;
+    }
+    var r = (rng || defaultRng())() * total;
+    for (i = 0; i < n; i++) {
+      r -= ws[i];
+      if (r <= 0) return i;
+    }
+    return n - 1;
+  }
+
+
   /* 生成一次完整抽奖计划：数量轮先预抽，决定后续轮数（总轮数固定） */
   function buildPlan(rng) {
     var R = rng || defaultRng();
@@ -988,7 +1061,9 @@ ul{list-style:none}
     if (forcedId) {
       for (var i = 0; i < cands.length; i++) if (cands[i].id === forcedId) { idx = i; break; }
     }
-    if (idx == null) idx = pickWeighted(cands, rng);
+    if (idx == null) {
+      idx = (state && state.__lucky) ? pickWeightedLucky(cands, rng) : pickWeighted(cands, rng);
+    }
     item = cands[idx];
     var p = item.w / totalWeight(cands);
     item._p = p;
@@ -1013,14 +1088,491 @@ ul{list-style:none}
       if (!item.penR) item.penR = 0.88 + R() * 0.26;   // 穿深随机因子
       if (!item.heR) item.heR = 0.85 + R() * 0.30;     // 装药随机因子
     }
-    /* 细分型号：抽到「某一类武器/装备」后再抽具体型号 */
+    /* 细分型号：抽到「某一类武器/装备」后再抽具体型号
+       符合国别模式下，型号改从该国装备库取；该国没有对应型号就生成虚构型号并标注 */
     if (item.models && item.models.length && !item.modelName) {
-      item.modelName = item.models[Math.floor(R() * item.models.length)];
+      var nat = state && state.nation ? state.nation.id : null;
+      if (state && state.__national && nat) {
+        var found = natModelOf(nat, wheel, item.id);
+        if (found) {
+          item.modelName = found.list[Math.floor(R() * found.list.length)];
+          item.modelReal = true;
+          if (found.imported) {
+            item.imported = true;
+            item.importFrom = found.from;
+            item.modelName += '（引进·' + (NATION_LABEL[found.from] || '') + '）';
+          }
+        } else {
+          item.modelName = fictiveModelName(nat, wheel, item, state);
+          item.modelReal = false;
+          item.fictional = true;
+        }
+      } else {
+        item.modelName = item.models[Math.floor(R() * item.models.length)];
+        item.modelReal = true;
+      }
     }
     return item;
   }
 
+  /* 按国别取真实型号表：本国优先，本国没有则该国现实中会采购的部件来源国补上 */
+  function natModelOf(nation, wheel, itemId) {
+    var tbl = wheel === 'ammo' ? NAT_AMMO
+      : wheel === 'spec' ? NAT_SPEC
+      : wheel === 'prot' ? NAT_PROT
+      : wheel === 'coax' ? NAT_COAX : null;
+    if (!tbl) return null;
+    var own = (tbl[nation] && tbl[nation][itemId]) || null;
+    if (own && own.length) return { list: own, imported: false, from: null };
+    var src = NAT_IMPORT[nation] || [];
+    for (var i = 0; i < src.length; i++) {
+      var l = (tbl[src[i]] && tbl[src[i]][itemId]) || null;
+      if (l && l.length) return { list: l, imported: true, from: src[i] };
+    }
+    return null;
+  }
+
+  /* 该国没有对应型号时，按「国别 + 口径 + 装备名」造一个虚构型号 */
+  var PROT_KIND_CN = { era: '反应装甲', cage: '格栅装甲', log: '原木附加', net: '防雷底板',
+    sand: '沙袋附加', concrete: '混凝土附加', plate: '附加装甲板' };
+
+  function fictiveModelName(nation, wheel, item, state) {
+    var lab = NATION_LABEL[nation] || '';
+    var mm = state && state.caliber ? state.caliber.mm : 0;
+    if (wheel === 'ammo') return lab + ' ' + mm + 'mm ' + (item.full || item.label);
+    if (wheel === 'prot') return lab + ' ' + (PROT_KIND_CN[item.kind] || item.label);
+    return lab + ' ' + item.label;
+  }
+
   /* ================= 数值表 ================= */
+  /* ================= 国别装备库（符合国别模式用） ================= */
+  /* 真实型号为主；某系某类不足时由规则生成虚构型号并标注 */
+  var NATION_LABEL = {
+    ussr: '苏系', ger: '德系', usa: '美系', chn: '中系', uk: '英系',
+    jpn: '日系', fra: '法系', ita: '意系', swe: '瑞系', isr: '以系'
+  };
+
+  var NAT_VEH = {
+    ussr: {
+      mt: ['T-34/76', 'T-34/85', 'T-44', 'T-54', 'T-62', 'T-72A', 'T-80B'],
+      lt: ['T-60', 'T-70', 'BT-7', 'PT-76'],
+      ht: ['KV-1', 'KV-2', 'IS-2', 'IS-3', 'T-10M'],
+      mbt: ['T-64A', 'T-72B', 'T-80U', 'T-90A'],
+      td: ['SU-85', 'SU-100', 'ISU-152', 'Object 268'],
+      spaa: ['ZSU-37', 'ZSU-23-4「石勒喀」', '2S6「通古斯卡」'],
+      spg: ['SU-122', 'SU-152', '2S3「金合欢」', '2S19「姆斯塔-S」'],
+      wheel: ['BA-64', 'BTR-80A', '2S14「章鱼-SD」']
+    },
+    ger: {
+      mt: ['Pz.III J', 'Pz.IV F2', 'Pz.IV H', 'Panther D', 'Panther G', 'Leopard 1'],
+      lt: ['Pz.II C', 'Pz.38(t)', 'Luchs', 'RU 251'],
+      ht: ['Tiger H1', 'Tiger II (P)', 'Tiger II (H)', 'Maus'],
+      mbt: ['Leopard 2A4', 'Leopard 2A6', 'Leopard 2A7'],
+      td: ['StuG III G', 'Jagdpanzer IV', 'Jagdpanther', 'Jagdtiger'],
+      spaa: ['Flakpanzer I', 'Ostwind', 'Gepard'],
+      spg: ['StuH 42', 'Hummel', 'PzH 2000'],
+      wheel: ['Sd.Kfz.234/2「美洲狮」', 'Radkampfwagen 90']
+    },
+    usa: {
+      mt: ['M4A1 Sherman', 'M4A3E8「Easy Eight」', 'M26 Pershing', 'M46 Patton', 'M48 Patton'],
+      lt: ['M3 Stuart', 'M5A1', 'M24 Chaffee', 'M41 Walker Bulldog'],
+      ht: ['M6A1', 'T26E1-1', 'T29', 'T32', 'T34'],
+      mbt: ['M60', 'M1 Abrams', 'M1A2 SEP'],
+      td: ['M10 Wolverine', 'M18 Hellcat', 'M36 Jackson', 'M50 Ontos'],
+      spaa: ['M16 MGMC', 'M19A1', 'M163 Vulcan'],
+      spg: ['M7 Priest', 'M109 Paladin'],
+      wheel: ['M8 Greyhound', 'M1128 Stryker MGS']
+    },
+    chn: {
+      mt: ['59 式', '69 式', '79 式', '88 式'],
+      lt: ['62 式', '63 式'],
+      ht: ['111 重型坦克', 'IS-2（缴获）'],
+      mbt: ['96 式', '99 式', '99A'],
+      td: ['89 式自行反坦克炮', 'PTZ-89'],
+      spaa: ['63 式双 37', '88 式高炮', 'PGZ-09'],
+      spg: ['70 式', 'PLZ-05'],
+      wheel: ['WZ551', 'ZTL-11']
+    },
+    uk: {
+      mt: ['Crusader', 'Cromwell', 'Comet', 'Centurion Mk.3', 'Chieftain Mk.5'],
+      lt: ['Tetrarch', 'Staghound'],
+      ht: ['Churchill Mk.VII', 'Caernarvon', 'Conqueror'],
+      mbt: ['Challenger 1', 'Challenger 2'],
+      td: ['Archer', 'Achilles', 'Tortoise', 'FV4005'],
+      spaa: ['Crusader AA Mk.I', 'Falcon'],
+      spg: ['Bishop', 'FV304', 'AS-90'],
+      wheel: ['AEC Mk.II', 'Fox']
+    },
+    jpn: {
+      mt: ['97 式中战车', '97 式中战车改', '一式中战车', '三式中战车', '61 式', '74 式'],
+      lt: ['95 式轻战车', '98 式轻战车'],
+      ht: ['95 式重战车', 'O-I（仅图纸）'],
+      mbt: ['90 式', '10 式'],
+      td: ['一式炮战车', '五式炮战车', '60 式自走无后坐力炮'],
+      spaa: ['94 式', '87 式自走高射炮'],
+      spg: ['四式自走炮', '75 式自走榴弹炮'],
+      wheel: ['87 式侦察警戒车', '16 式机动战斗车']
+    },
+    fra: {
+      mt: ['SOMUA S35', 'M4A1（法）', 'AMX-13', 'AMX-30'],
+      lt: ['AMR 35 ZT2', 'EBR'],
+      ht: ['B1 bis', 'ARL 44', 'AMX-50'],
+      mbt: ['AMX-30B2', 'Leclerc'],
+      td: ['SAu 40', 'AMX-50 Foch', 'AMX-10M'],
+      spaa: ['AMX-13 DCA', 'AMX-30 DCA'],
+      spg: ['Lorraine 37L', 'AMX-30 AuF1', 'CAESAR'],
+      wheel: ['Panhard EBR', 'AMX-10RC']
+    },
+    ita: {
+      mt: ['M13/40', 'M14/41', 'P40', 'OF-40'],
+      lt: ['L3/33 CC', 'L6/40'],
+      ht: ['P40（重型改装）'],
+      mbt: ['Ariete', 'Ariete AMV'],
+      td: ['Semovente 75/18', 'Semovente 90/53'],
+      spaa: ['M42 Contraereo', 'SIDAM 25'],
+      spg: ['Semovente 149/40', 'PzH 2000（意）'],
+      wheel: ['AB 41', 'B1 Centauro']
+    },
+    swe: {
+      mt: ['Strv m/42', 'Strv 81', 'Strv 103A'],
+      lt: ['Strv m/38', 'Ikv 91'],
+      ht: ['KRV（原型）'],
+      mbt: ['Strv 121', 'Strv 122'],
+      td: ['Sav m/43', 'Ikv 72', 'Strv 103B'],
+      spaa: ['L-62 Anti II', 'VEAK 40'],
+      spg: ['Stormpjäs fm/43', 'Bandkanon 1A'],
+      wheel: ['Pbil m/40', 'CV 90 Mk.IV']
+    },
+    isr: {
+      mt: ['M51「超级谢尔曼」', 'Magach 3', 'Magach 6B'],
+      lt: ['AMX-13（以）', 'M24（以）'],
+      ht: ['M48A3（以）', 'Sabra Mk.I'],
+      mbt: ['Merkava Mk.1', 'Merkava Mk.3', 'Merkava Mk.4M'],
+      td: ['M50「谢尔曼」', 'Pereh'],
+      spaa: ['TCM-20', 'Machbet'],
+      spg: ['M109A2（以）', "Ro'em"],
+      wheel: ['M3 半履带车（以）', 'RAM 装甲车（以）']
+    }
+  };
+
+  /* 各国弹药型号（缺项由规则生成虚构名） */
+  var NAT_AMMO = {
+    ussr: {
+      ap: ['BR-350A 穿甲弹', 'BR-412 穿甲弹'],
+      aphe: ['BR-350B 穿甲爆破弹', 'BR-412B 穿爆弹', 'BR-471B 穿爆弹'],
+      apcr: ['BR-365P 硬芯弹', 'BR-412P 硬芯弹'],
+      apds: ['3BM8 脱壳穿甲弹', '3BM11 脱壳穿甲弹'],
+      apfsds: ['3BM42「芒果」', '3BM60「铅」', '3BM22「钩子」'],
+      heat: ['BK-5 破甲弹', '3BK5 破甲弹'],
+      heatfs: ['3BK7 破甲弹', '3BK14 串联破甲', '3BK29 串联破甲'],
+      hesh: [],
+      he: ['OF-412 高爆弹', '3OF26 高爆弹', 'OF-471 高爆弹'],
+      atgm: ['9M112「眼镜蛇」', '9M119「反射」', '9M119M「因瓦尔」']
+    },
+    ger: {
+      ap: ['PzGr 穿甲弹', 'PzGr 39 穿甲弹'],
+      aphe: ['PzGr 39/42 穿爆弹', 'PzGr 39/43 穿爆弹'],
+      apcr: ['PzGr 40 钨芯弹', 'PzGr 40/42 钨芯弹'],
+      apds: ['DM13 脱壳穿甲弹'],
+      apfsds: ['DM33 钨芯钢针', 'DM53 尾稳脱壳穿甲弹', 'DM63 钢针'],
+      heat: ['PzGr 38 破甲弹', 'HL.Gr 39 破甲弹'],
+      heatfs: ['DM12 破甲弹'],
+      hesh: [],
+      he: ['SprGr 34 高爆弹', 'PzGr 42 高爆弹'],
+      atgm: []
+    },
+    usa: {
+      ap: ['M77 风帽穿甲弹', 'M358 穿甲弹'],
+      aphe: ['M61 穿爆弹', 'M82 穿爆弹'],
+      apcr: ['M93 硬芯弹', 'M304 硬芯弹'],
+      apds: ['M728 脱壳穿甲弹', 'M392 脱壳穿甲弹'],
+      apfsds: ['M829A1 贫铀弹', 'M829A3 贫铀弹', 'M735 尾稳脱壳穿甲弹', 'M774 贫铀弹'],
+      heat: ['M431 破甲弹'],
+      heatfs: ['M456A2 破甲弹'],
+      hesh: ['M393 碎甲弹'],
+      he: ['M107 高爆弹', 'M1 高爆弹'],
+      atgm: ['MGM-51「橡树棍」', 'MGM-51C「橡树棍」']
+    },
+    chn: {
+      ap: ['59 式穿甲弹', 'Type 71 穿甲弹'],
+      aphe: ['59 式穿爆弹', '69 式穿爆弹'],
+      apcr: ['Type 71 硬芯弹'],
+      apds: [],
+      apfsds: ['Type 83 尾稳脱壳穿甲弹', '105 式钢针', '125 式钢针'],
+      heat: ['56 式破甲弹'],
+      heatfs: ['83 式破甲弹', 'GP125 破甲弹'],
+      hesh: [],
+      he: ['54 式高爆弹', 'Type 83 高爆弹'],
+      atgm: ['GP105 炮射导弹', 'GP125 炮射导弹']
+    },
+    uk: {
+      ap: ['Shot Mk.1 穿甲弹', 'AP Mk.6 穿甲弹'],
+      aphe: [],
+      apcr: [],
+      apds: ['L28A1 脱壳穿甲弹', 'L52A1 脱壳穿甲弹', 'L15A3 脱壳穿甲弹'],
+      apfsds: ['L23A1 尾稳脱壳穿甲弹', 'L26A1「杰里科」', 'L27A1「夏洛特」'],
+      heat: [],
+      heatfs: [],
+      hesh: ['L31 碎甲弹', 'L35 碎甲弹', 'L33 碎甲弹'],
+      he: ['L31A7 高爆弹'],
+      atgm: []
+    },
+    jpn: {
+      ap: ['Type 1 穿甲弹', 'Type 92 穿甲弹'],
+      aphe: ['Type 95 穿爆弹', 'Type 1 穿爆弹'],
+      apcr: ['Type 4 硬芯弹'],
+      apds: [],
+      apfsds: ['Type 93 钢针', 'Type 10 钢针'],
+      heat: ['Type 3 破甲榴弹'],
+      heatfs: [],
+      hesh: [],
+      he: ['Type 91 高爆弹', 'Type 2 高爆弹'],
+      atgm: ['Type 79 炮射导弹']
+    },
+    fra: {
+      ap: ['OCC 穿甲弹'],
+      aphe: [],
+      apcr: [],
+      apds: [],
+      apfsds: ['OFL 120F1 尾稳脱壳穿甲弹', 'OFL 105F1 钢针', 'OFL 120G1 钢针'],
+      heat: ['OCC 105F1 破甲弹'],
+      heatfs: ['OCC 120 G1 破甲弹'],
+      hesh: ['OE 碎甲弹'],
+      he: ['OE 高爆弹'],
+      atgm: ['SS.11 有线导弹', 'ACRA 炮射导弹']
+    },
+    ita: {
+      ap: ['M77 穿甲弹（意）'],
+      aphe: ['M61 穿爆弹（意）'],
+      apcr: [],
+      apds: [],
+      apfsds: ['DM33（意产）', 'DM53（意产）'],
+      heat: ['M431 破甲弹（意）'],
+      heatfs: ['DM12 破甲弹（意）'],
+      hesh: [],
+      he: ['M107 高爆弹（意）'],
+      atgm: []
+    },
+    swe: {
+      ap: ['slpprj m/41 穿甲弹'],
+      aphe: ['slpprj m/43 穿爆弹'],
+      apcr: [],
+      apds: ['Slpprj m/66 脱壳穿甲弹'],
+      apfsds: ['Slpprj m/90 尾稳脱壳穿甲弹', 'Slpprj m/95 钢针'],
+      heat: ['slpsgr m/65 破甲弹'],
+      heatfs: [],
+      hesh: ['slsgr m/56 碎甲弹'],
+      he: ['sgr m/49 高爆弹'],
+      atgm: []
+    },
+    isr: {
+      ap: ['M77 穿甲弹（以）'],
+      aphe: ['M61 穿爆弹（以）'],
+      apcr: ['M93 硬芯弹（以）'],
+      apds: ['M728 脱壳穿甲弹（以）'],
+      apfsds: ['M111「猎鹰」', 'M413 钢针', 'M426 钢针'],
+      heat: ['M456 破甲弹（以）'],
+      heatfs: ['M456A2 破甲弹（以）'],
+      hesh: ['M393 碎甲弹（以）'],
+      he: ['M107 高爆弹（以）'],
+      atgm: ['LAHAT 炮射导弹']
+    }
+  };
+
+  /* 各国特殊装备（缺项虚构） */
+  var NAT_SPEC = {
+    ussr: {
+      aps: ['「鸫」式 APS', '「阿富汗石」APS'],
+      atgm: ['9M113「竞赛」', '9M114「突击」'],
+      aamg: ['DShK 12.7mm', 'NSVT 12.7mm'],
+      mine: ['KMT-5 扫雷具', 'KMT-6 扫雷犁'],
+      dozer: ['BTU-55 推土铲', 'T-54 推土铲'],
+      searchlight: ['FG1250 红外灯', 'L-2 探照灯'],
+      laser: ['「窗帘」光电干扰', 'Shtora-1 干扰系统'],
+      drone: ['「海雕-10」无人机', '系留观测气球'],
+      bridge: ['MTU-55 架桥车', 'MTU-72 架桥车'],
+      fuel: ['200L 车尾副油箱', '拖车式油罐'],
+      radio: ['R-123 短波电台', 'R-168 电台']
+    },
+    ger: {
+      aps: ['MUSS 软杀伤系统'],
+      atgm: [],
+      aamg: ['MG3 7.62mm', 'MG42 7.62mm'],
+      mine: ['Keiler 扫雷具'],
+      dozer: ['液压推土铲（德）'],
+      searchlight: ['探照灯（德）'],
+      laser: [],
+      drone: [],
+      bridge: ['架桥套件（德）'],
+      fuel: ['车尾副油箱'],
+      radio: ['FuG 5 电台', 'SEM 80 电台']
+    },
+    usa: {
+      aps: ['「战利品」APS（美装）', 'Quick Kill APS'],
+      atgm: ['BGM-71「陶」', 'MGM-51「橡树棍」'],
+      aamg: ['M2HB 12.7mm'],
+      mine: ['M1 扫雷辊'],
+      dozer: ['M9 推土铲'],
+      searchlight: ['AN/VSS-1 探照灯'],
+      laser: ['AN/VLQ-6 干扰器'],
+      drone: ['RQ-11「大乌鸦」', '光电侦察桅杆'],
+      bridge: ['M60 AVLB 架桥车'],
+      fuel: ['200L 副油箱（美）'],
+      radio: ['AN/VRC-12 电台', 'SINCGARS 电台']
+    },
+    chn: {
+      aps: ['GL5 主动防御', 'Type 99 APS'],
+      atgm: ['HJ-73「红箭-73」', 'HJ-8「红箭-8」'],
+      aamg: ['Type 54 12.7mm', 'QJC-88 12.7mm'],
+      mine: ['扫雷犁（中）'],
+      dozer: ['推土铲（中）'],
+      searchlight: ['探照灯（中）'],
+      laser: ['JD-3 激光压制系统'],
+      drone: ['侦察无人机（中）'],
+      bridge: ['架桥车（中）'],
+      fuel: ['车尾副油箱（中）'],
+      radio: ['889 电台', 'TCR-154 电台']
+    },
+    uk: {
+      aps: [],
+      atgm: [],
+      aamg: ['L37A2 7.62mm'],
+      mine: ['扫雷具（英）'],
+      dozer: ['推土铲（英）'],
+      searchlight: ['探照灯（英）'],
+      laser: [],
+      drone: [],
+      bridge: ['FV4002 架桥车'],
+      fuel: ['车尾副油箱（英）'],
+      radio: ['Clansman 电台', 'Larkspur 电台']
+    },
+    jpn: {
+      aps: [],
+      atgm: ['Type 79 反坦克导弹', 'Type 87 反坦克导弹'],
+      aamg: ['Type 74 7.62mm', 'M2HB 12.7mm'],
+      mine: ['扫雷具（日）'],
+      dozer: ['推土铲（日）'],
+      searchlight: ['探照灯（日）'],
+      laser: [],
+      drone: [],
+      bridge: ['架桥车（日）'],
+      fuel: ['车尾副油箱（日）'],
+      radio: ['Type 96 电台']
+    },
+    fra: {
+      aps: [],
+      atgm: ['HOT 反坦克导弹', 'SS.11 有线导弹'],
+      aamg: ['AAN-F1 7.62mm'],
+      mine: ['扫雷具（法）'],
+      dozer: ['推土铲（法）'],
+      searchlight: ['探照灯（法）'],
+      laser: [],
+      drone: [],
+      bridge: ['架桥车（法）'],
+      fuel: ['车尾副油箱（法）'],
+      radio: ['TRC 电台']
+    },
+    ita: {
+      aps: [],
+      atgm: ['BGM-71「陶」（意装）'],
+      aamg: ['MG42/59 7.62mm'],
+      mine: ['扫雷具（意）'],
+      dozer: ['推土铲（意）'],
+      searchlight: ['探照灯（意）'],
+      laser: [],
+      drone: [],
+      bridge: ['架桥车（意）'],
+      fuel: ['车尾副油箱（意）'],
+      radio: ['RV 电台']
+    },
+    swe: {
+      aps: [],
+      atgm: ['Rb 56「比尔」'],
+      aamg: ['Ksp 58 7.62mm'],
+      mine: ['扫雷具（瑞）'],
+      dozer: ['推土铲（瑞）'],
+      searchlight: ['探照灯（瑞）'],
+      laser: [],
+      drone: [],
+      bridge: ['架桥车（瑞）'],
+      fuel: ['车尾副油箱（瑞）'],
+      radio: ['Ra 180 电台']
+    },
+    isr: {
+      aps: ['「战利品」APS', '「铁拳」APS'],
+      atgm: ['Spike NLOS 导弹'],
+      aamg: ['M2HB 12.7mm（以）'],
+      mine: ['扫雷辊（以）'],
+      dozer: ['Merkava 推土铲'],
+      searchlight: ['探照灯（以）'],
+      laser: [],
+      drone: ['「云雀」侦察无人机'],
+      bridge: ['架桥车（以）'],
+      fuel: ['车尾副油箱（以）'],
+      radio: ['AN/VRC-12（以）']
+    }
+  };
+
+  /* 各国附加防护（缺项虚构） */
+  /* 部件进口来源：本国该类别没有对应型号时，按顺序从这些国家（现实中的供货方）补。
+     顺序即优先级，第一个命中的优先。 */
+  var NAT_IMPORT = {
+    ussr: [],
+    ger: [],
+    usa: ['uk'],              /* M68 炮源自英 L7 */
+    chn: ['ussr', 'ger'],     /* 59/69 式源自苏系，后期引进德系技术 */
+    uk: ['usa'],
+    jpn: ['ger', 'usa'],      /* Rh120 授权生产、M68 105 炮授权、M2HB */
+    fra: ['ger', 'usa'],
+    ita: ['ger', 'usa'],      /* DM 系弹药、M2HB */
+    swe: ['ger', 'uk'],       /* Strv 121/122 的 Rh120、Centurion 的 L7 */
+    isr: ['usa', 'ger', 'uk'] /* M68 源自 L7、德制柴油机、美制弹药 */
+  };
+
+  var NAT_PROT = {
+    ussr: { era1: ['接触-1 反应装甲'], era5: ['接触-5 双层爆反', 'Relikt 爆反'], cage: ['铁网式格栅', '「鸟笼」顶棚'],
+            log: ['苏系原木', '桦木捆'], net: ['车底防雷网'], plate: ['格栅式装甲板'],
+            trackpl: ['备用履带板（苏）'], sand: ['车体沙袋层（苏）'] },
+    ger: { cage: ['Leopard 2 格栅裙板', '床垫式格栅'], trackpl: ['备用履带板', '履带板挂架'],
+           composite: ['Leopard 2A5 附加装甲模块'], net: ['车底防雷底板'],
+           log: ['原木附加（德）'], sand: ['车体沙袋层（德）'] },
+    usa: { era1: ['M19 反应装甲', 'Blazer 装甲块（美制）'], era5: ['TUSK 爆反块', 'ARAT 反应装甲'],
+           cage: ['TUSK 格栅裙板', 'M113 铁网格栅'], sand: ['正面沙袋堆', '车体沙袋层'],
+           composite: ['NERA 复合块', 'TUSK 附加装甲模块'], trackpl: ['备用履带板'],
+           log: ['原木附加（美）'] },
+    chn: { era1: ['FY-1 反应装甲', 'FY-2 反应装甲'], era5: ['FY-4 反应装甲', 'FY-5 反应装甲'],
+           cage: ['铁网式格栅（中）'], composite: ['FY 复合附加块'], plate: ['附加装甲模块（中）'],
+           net: ['车底防雷底板'], trackpl: ['备用履带板（中）'], log: ['原木附加（中）'],
+           sand: ['车体沙袋层（中）'] },
+    uk: { cage: ['Challenger 格栅裙板'], composite: ['Dorchester 附加装甲'], trackpl: ['备用履带板'],
+          sand: ['车体沙袋层（英）'], log: ['原木附加（英）'] },
+    jpn: { cage: ['10 式格栅裙板'], composite: ['10 式附加装甲模块'], plate: ['附加装甲板（日）'],
+           trackpl: ['备用履带板（日）'], sand: ['车体沙袋层（日）'], log: ['原木附加（日）'] },
+    fra: { cage: ['AMX-30 格栅裙板'], composite: ['Leclerc 附加装甲模块'], plate: ['附加装甲板（法）'],
+           trackpl: ['备用履带板（法）'], sand: ['车体沙袋层（法）'] },
+    ita: { cage: ['Ariete 格栅裙板'], sand: ['车体沙袋层'], composite: ['附加装甲模块（意）'],
+           trackpl: ['备用履带板（意）'] },
+    swe: { cage: ['Strv 122 格栅裙板'], composite: ['Strv 122 附加装甲模块'], plate: ['附加装甲板（瑞）'],
+           trackpl: ['备用履带板（瑞）'], sand: ['车体沙袋层（瑞）'] },
+    isr: { era1: ['Blazer 反应装甲'], era5: ['「利刃」爆反', 'Super Blazer 爆反'],
+           cage: ['「狗屋」顶棚格栅'], plate: ['Mk.4 附加装甲模块'], net: ['车底防雷底板'],
+           trackpl: ['备用履带板（以）'], sand: ['车体沙袋层（以）'] }
+  };;
+
+  /* 各国同轴/副武器（缺项虚构） */
+  var NAT_COAX = {
+    ussr: { mg: ['DT 同轴机枪', 'PKT 同轴机枪'], hmg: ['NSVT 高机', 'Kord 高机'], cannon: ['2A72 30mm 机炮'] },
+    ger: { mg: ['MG34 同轴机枪', 'MG3 同轴机枪'], hmg: ['MG151 15mm 机炮'], cannon: [] },
+    usa: { mg: ['M1919A4 机枪', 'M240 同轴机枪'], hmg: ['M2HB 高机'], cannon: ['M242 25mm 机炮'] },
+    chn: { mg: ['Type 74 机枪', 'QJT-86 机枪'], hmg: ['QJC-88 高机'], cannon: ['30mm 机炮（中）'] },
+    uk: { mg: ['L8A2 7.62mm', 'L37A2 7.62mm'], hmg: ['L21A1 高机'], cannon: ['L21A1 30mm 机炮'] },
+    jpn: { mg: ['Type 74 机枪', 'Type 62 机枪'], hmg: ['M2HB 高机（日）'], cannon: [] },
+    fra: { mg: ['AAN-F1 7.62mm'], hmg: ['M2HB 高机（法）'], cannon: ['20mm 机炮（法）'] },
+    ita: { mg: ['MG42/59 机枪'], hmg: ['M2HB 高机（意）'], cannon: [] },
+    swe: { mg: ['Ksp 58 机枪'], hmg: ['Ksp 88 高机'], cannon: [] },
+    isr: { mg: ['FN MAG 7.62mm'], hmg: ['M2HB 高机（以）'], cannon: ['30mm 机炮（以）'] }
+  };
+
   var CLASS_NUM = {
     mt:    { weight: 36, armorBase: 80,  tilt: [-10, 20], rot: [8, 16],  label: '中坦' },
     lt:    { weight: 16, armorBase: 40,  tilt: [-10, 22], rot: [12, 24], label: '轻坦' },
@@ -1031,6 +1583,31 @@ ul{list-style:none}
     spg:   { weight: 38, armorBase: 50,  tilt: [-3, 45],  rot: [4, 10],  label: '自行火炮' },
     wheel: { weight: 13, armorBase: 22,  tilt: [-8, 25],  rot: [15, 30], label: '轮式' }
   };
+
+  /* 载具命名：符合国别模式下按该国真实型号库匹配，缺项生成虚构型号 */
+  function makeVehicle(pick) {
+    var mode = pick.__mode || {};
+    if (!mode.national || !pick.nation) return null;
+    var nat = pick.nation.id, cls = pick.cls.id;
+    var br = pick.br ? pick.br.br : 6;
+    var lab = NATION_LABEL[nat] || '';
+    var cname = CLASS_NUM[cls] ? CLASS_NUM[cls].label : '坦克';
+    var list = (NAT_VEH[nat] && NAT_VEH[nat][cls]) || [];
+    if (list.length) {
+      var i = clamp(Math.floor((br - 1) / 11 * list.length), 0, list.length - 1);
+      return {
+        name: list[i], real: true, nation: lab, cls: cname,
+        br: pick.br ? pick.br.label : '',
+        note: '真实型号：' + lab + ' ' + cname + '，按分房接近度匹配。'
+      };
+    }
+    var mm = pick.caliber ? pick.caliber.mm : 0;
+    return {
+      name: lab + ' ' + mm + 'mm ' + cname + '（虚构）', real: false, nation: lab, cls: cname,
+      br: pick.br ? pick.br.label : '',
+      note: '虚构型号：' + lab + '在「' + cname + '」这一档没有 ' + mm + 'mm 的对应实车，本车由转盘组合生成。'
+    };
+  }
 
   /* ================= 结算 ================= */
   function finishPick(pick, rng) {
@@ -1170,6 +1747,7 @@ ul{list-style:none}
     pick.ammoList = ammoList;
     pick.specList = specList;
     pick.protList = protList;
+    pick.vehicle = makeVehicle(pick);
     pick.stats = {
       hp: hp, weightT: weightT, pt: r1(pt),
       thkMm: thkMm, armorMul: r2(armorMul),
@@ -1273,6 +1851,7 @@ ul{list-style:none}
   }
 
   function nameOf(pick) {
+    if (pick.vehicle && pick.vehicle.name) return pick.vehicle.name;
     return (pick.nation ? pick.nation.label : '') + ' ' + (pick.br ? pick.br.label : '') + ' ' + (pick.caliber ? pick.caliber.label : '') + ' ' + (pick.cls ? pick.cls.label : '');
   }
 
@@ -1284,7 +1863,7 @@ ul{list-style:none}
   }
 
   function gearLine(x) {
-    return x.label + (x.modelName ? ' · ' + x.modelName : '');
+    return x.label + (x.modelName ? ' · ' + x.modelName : '') + (x.fictional ? '（虚构）' : '');
   }
 
   function reportOf(pick) {
@@ -1308,13 +1887,15 @@ ul{list-style:none}
   function rowsOf(pick) {
     var s = pick.stats;
     var ammoRows = (pick.ammoList || []).map(function (a, i) {
-      return ['弹种 ' + (i + 1), a.label + (a.modelName ? ' · ' + a.modelName : '') +
+      return ['弹种 ' + (i + 1), a.label + (a.modelName ? ' · ' + a.modelName : '') + (a.fictional ? '（虚构）' : '') +
         '｜穿深 ' + a.pen + 'mm' + (a.charge ? '｜装药 ' + a.charge + 'kg' : '｜实心弹')];
     });
     var specText = (pick.specList && pick.specList.length) ? pick.specList.map(gearLine).join(' · ') : '无';
     var protText = (pick.protList && pick.protList.length) ? pick.protList.map(gearLine).join(' · ') : '无';
     return [
-      { group: '基础', rows: [
+      { group: '基础', rows: (
+        (pick.vehicle ? [['车型', pick.vehicle.name + (pick.vehicle.real ? '' : '（虚构）')]] : [])
+      ).concat([
         ['系别', pick.nation.label],
         ['类别', pick.cls.label],
         ['权重', pick.br.label],
@@ -1323,7 +1904,7 @@ ul{list-style:none}
         ['乘员数量', s.crew + ' 人'],
         ['涂装', pick.paint.label],
         ['车况', pick.condition.label]
-      ] },
+      ]) },
       { group: '火力', rows: [
         ['火炮', s.fireName],
         ['弹药种类', s.ammoN + ' 种']
@@ -1404,7 +1985,12 @@ ul{list-style:none}
     totalWeight: totalWeight, pickWeighted: pickWeighted,
     rollStep: rollStep, materialize: materialize, oddsFor: oddsFor,
     finishPick: finishPick, rarityOf: rarityOf, gradeOf: gradeOf,
-    titleOf: titleOf, nameOf: nameOf, reportOf: reportOf, rowsOf: rowsOf, effectText: effectText
+    titleOf: titleOf, nameOf: nameOf, reportOf: reportOf, rowsOf: rowsOf, effectText: effectText,
+    NATIONAL: {
+      labels: NATION_LABEL, imports: NAT_IMPORT,
+      veh: NAT_VEH, ammo: NAT_AMMO, spec: NAT_SPEC, prot: NAT_PROT, coax: NAT_COAX
+    },
+    pickWeightedLucky: pickWeightedLucky, makeVehicle: makeVehicle
   };
 });
 </script>
@@ -1435,7 +2021,9 @@ ul{list-style:none}
     rot: 0,
     phase: 'idle',
     highlight: -1,
-    sound: true
+    sound: true,
+    lucky: false,      // 暴率增加模式：抽取时暗中加权稀有项，扇区面积不变
+    national: false    // 符合国别模式：只生成该国（含其进口部件）的装备
   };
 
   var size = 340, dpr = 1, lastTickAt = 0;
@@ -1681,6 +2269,7 @@ ul{list-style:none}
       var it = state.pick[s.key];
       var cls = it ? 'filled' : '';
       if (it && s.key === popKey) cls += ' pop';
+      if (it && (it.fictional || it.imported)) cls += ' fic';
       var color = it ? it.color : 'var(--line)';
       return '<li class="' + cls + '">' +
         '<span class="k">' + s.title + '</span>' +
@@ -1738,6 +2327,8 @@ ul{list-style:none}
 
     /* 换盘只发生在「下一次开始抽取」这一刻：
        上一轮的结果会一直冻结在指针下，直到这里才切换成新盘。 */
+    state.ctxState.__lucky = !!state.lucky;
+    state.ctxState.__national = !!state.national;
     var cands = WT.candidatesFor(op, state.ctxState);
     state.layout = buildLayout(cands);
     state.highlight = -1;
@@ -1829,6 +2420,7 @@ ul{list-style:none}
   /* ============ 结算 ============ */
   function finish() {
     var pick = state.pick;
+    pick.__mode = { lucky: !!state.lucky, national: !!state.national };
     WT.finishPick(pick);
     pick.rarity = WT.rarityOf(pick, state.ctxState);
     pick.grade = WT.gradeOf(pick.rarity, pick);
@@ -1847,22 +2439,47 @@ ul{list-style:none}
       '<span class="num">' + val + '</span></div>';
   }
 
-  function showResult(pick) {
-    var g = pick.grade, st = pick.stats;
-    var groups = WT.rowsOf(pick).map(function (grp) {
+  function buildGroupsHtml(pick) {
+    return WT.rowsOf(pick).map(function (grp) {
       var cells = grp.rows.map(function (r) {
-        return '<div class="cell"><span class="ck">' + esc(r[0]) + '</span>' +
+        var wide = /^弹种/.test(r[0]) || r[0] === '附加防护' || r[0] === '特殊装备' || String(r[1]).length > 34;
+        return '<div class="cell' + (wide ? ' wide' : '') + '"><span class="ck">' + esc(r[0]) + '</span>' +
           '<span class="cv">' + esc(r[1]) + '</span></div>';
       }).join('');
       return '<div class="grp"><div class="grp-h">' + esc(grp.group) + '</div>' +
         '<div class="grp-body">' + cells + '</div></div>';
     }).join('');
+  }
+
+  /* 载具档案：车型来源（真实型号 / 虚构）+ 完整参数 */
+  function showVehicle(pick) {
+    var v = pick.vehicle;
+    if (!v) return;
+    openSheet(
+      '<button class="close" data-act="close">✕</button>' +
+      '<div class="veh-head"><div class="veh-name">' + esc(v.name) + '</div>' +
+      '<span class="veh-badge ' + (v.real ? 'real' : 'fic') + '">' +
+      (v.real ? '真实型号' : '虚构型号') + '</span></div>' +
+      '<div class="sub">' + esc(v.nation) + ' · ' + esc(v.cls) + ' · 分房 ' + esc(v.br) + '</div>' +
+      '<div class="veh-note">' + esc(v.note) + '</div>' +
+      buildGroupsHtml(pick) +
+      '<div class="veh-tip">装备型号标注「引进·X系」表示该国现实中从 X 系采购的部件；' +
+      '标注「（虚构）」表示该国在该类别没有对应实车或货源，由转盘组合生成。</div>'
+    );
+    sheetHandler = function (act) { if (act === 'close') showResult(pick); };
+  }
+
+  function showResult(pick) {
+    var g = pick.grade, st = pick.stats;
+    var groups = buildGroupsHtml(pick);
 
     var html =
       '<button class="close" data-act="close">✕</button>' +
       '<div class="result">' +
       '<div class="grade" style="color:' + g.color + '">● ' + g.name + '</div>' +
       '<div class="carname">' + esc(pick.name) + '</div>' +
+      (pick.vehicle ? '<button class="veh-btn" data-act="vehicle">' +
+        (pick.vehicle.real ? '📋 载具档案' : '📋 载具档案 · 虚构型号') + '</button>' : '') +
       '<div class="nick">「' + esc(pick.title) + '」</div>' +
       '<div class="score-big"><b>' + st.total + '</b><span>综合评价 / 100</span>' +
       '<span class="mini">火力 ' + st.fire + ' · 机动 ' + st.mob + ' · 防护 ' + st.armor + '</span></div>' +
@@ -1887,6 +2504,53 @@ ul{list-style:none}
     sheetHandler = function (act) {
       if (act === 'copy') doCopy(pick);
       if (act === 'again') { closeSheet(); resetAll(true); }
+      if (act === 'vehicle') showVehicle(pick);
+    };
+  }
+
+  /* ============ 设置 ============ */
+  var SKEY_LUCKY = 'wt_wheel_lucky';
+  var SKEY_NAT = 'wt_wheel_national';
+
+  function setRowHtml(key, title, desc, on) {
+    return '<div class="set-row"><div class="set-txt"><b>' + title + '</b><p>' + desc + '</p></div>' +
+      '<button class="sw-btn' + (on ? ' on' : '') + '" data-act="toggle-' + key + '" ' +
+      'aria-pressed="' + (on ? 'true' : 'false') + '"><i></i></button></div>';
+  }
+
+  function syncSettingsBtn() {
+    var b = $('btnSettings');
+    if (b) b.classList.toggle('on', !!(state.lucky || state.national));
+  }
+
+  function toggleMode(key) {
+    state[key] = !state[key];
+    try {
+      localStorage.setItem(key === 'lucky' ? SKEY_LUCKY : SKEY_NAT, state[key] ? '1' : '0');
+    } catch (e) {}
+    syncSettingsBtn();
+    if (key === 'national' && state.national) {
+      toast('符合国别已开启：往后的抽取只出该国装备（含其进口部件）', true);
+    }
+    showSettings();
+  }
+
+  function showSettings() {
+    openSheet(
+      '<button class="close" data-act="close">✕</button>' +
+      '<h2>模式设置</h2>' +
+      '<div class="sub">两个开关只改实际抽取结果，盘面显示不变</div>' +
+      setRowHtml('lucky', '暴率增加模式',
+        '实际更容易抽到稀有项；盘面扇区与概率表照旧显示原始占比。', state.lucky) +
+      setRowHtml('national', '符合国别',
+        '只出该国装备：本国型号优先，缺项用该国现实中的进口部件（标「引进」），再缺就虚构并标注。' +
+        '结算后可点「载具档案」看详情。', state.national) +
+      '<div class="odds-note">设置保存在本机，重开页面仍然生效；中途切换只影响后续抽取。</div>'
+    );
+    sheetHandler = function (act) {
+      if (act === 'close') { closeSheet(); return; }
+      if (act === 'toggle-lucky') { toggleMode('lucky'); return; }
+      if (act === 'toggle-national') { toggleMode('national'); return; }
     };
   }
 
@@ -2060,6 +2724,7 @@ ul{list-style:none}
     });
     $('btnReset').addEventListener('click', function () { resetAll(false); });
     $('btnOdds').addEventListener('click', function () { showOdds(); });
+    $('btnSettings').addEventListener('click', showSettings);
     $('btnHistory').addEventListener('click', showHistory);
     $('btnSound').addEventListener('click', function () {
       state.sound = !state.sound;
@@ -2119,9 +2784,12 @@ ul{list-style:none}
   function boot() {
     try {
       state.sound = localStorage.getItem('wt_wheel_sound') !== '0';
+      state.lucky = localStorage.getItem(SKEY_LUCKY) === '1';
+      state.national = localStorage.getItem(SKEY_NAT) === '1';
     } catch (e) {}
     Sfx.on = state.sound;
     $('btnSound').classList.toggle('on', state.sound);
+    syncSettingsBtn();
 
     newPlan();
     state.layout = buildLayout(WT.candidatesFor(opAt(0), state.ctxState));
@@ -2143,11 +2811,18 @@ ul{list-style:none}
         highlight: state.highlight,
         phase: state.phase,
         planLen: N,
+        lucky: !!state.lucky,
+        national: !!state.national,
         layoutIds: state.layout.map(function (s) { return s.item.id; }),
         layoutLabels: state.layout.map(function (s) { return s.item.label; }),
+        layout: state.layout.map(function (s) {
+          return { id: s.item.id, start: s.start, angle: s.angle, mid: s.mid };
+        }),
+        pickKeys: Object.keys(state.pick).filter(function (k) { return k.indexOf('__') !== 0; }),
         pointerIndex: indexAtPointer()
       };
     },
+    spin: function (dur, cb) { spinOnce(dur || 120, cb); },
     opKey: function (i) { var o = opAt(i); return o ? o.key : null; },
     opWheel: function (i) { var o = opAt(i); return o ? o.wheel : null; }
   };
