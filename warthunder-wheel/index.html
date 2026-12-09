@@ -167,9 +167,9 @@ ul{list-style:none}
 .hub-idx{font:600 9px/1 ui-monospace,Menlo,monospace;color:#87988e;letter-spacing:.08em}
 .hub-title{
   font-size:20px;
-  font-size:clamp(17px,5vw,23px);font-weight:700;letter-spacing:.08em;
+  font-size:clamp(16px,4.6vw,22px);font-weight:700;letter-spacing:.06em;
   color:#ffe5a3;line-height:1.12;max-width:100%;
-  text-shadow:0 2px 10px rgba(230,178,60,.35);
+  overflow-wrap:anywhere;text-shadow:0 2px 10px rgba(230,178,60,.35);
 }
 .hub-sub{font-size:10.5px;color:#87988e;letter-spacing:.04em;max-width:100%}
 .spinning .hub-title{animation:hubPulse .6s ease-in-out infinite alternate}
@@ -637,9 +637,9 @@ ul{list-style:none}
     spec: { title: '特殊装备', sub: '车上还挂了什么', items: [
       { id: 'aps', label: '主动防御系统', w: 10, color: '#6a8f8f',
         models: ['「鸫」式 APS', '「战利品」APS', '「阿富汗石」APS', 'Type 99 APS'], blurb: 'APS，能硬拦导弹' },
-      { id: 'atgm', label: '副武器导弹', w: 10, color: '#8f6a8f',
+      { id: 'atgm', label: '副武器导弹', w: 10, color: '#8f6a8f', fire: 16,
         models: ['9M113「竞赛」', 'BGM-71「陶」', 'HJ-73「红箭」', 'SS.11 有线导弹'], blurb: '炮塔侧面挂反坦克导弹' },
-      { id: 'aamg', label: '顶置高射机枪', w: 14, color: '#8a8a6a',
+      { id: 'aamg', label: '顶置高射机枪', w: 14, color: '#8a8a6a', fire: 4,
         models: ['DShK 12.7mm', 'M2HB 12.7mm', 'Type 54 12.7mm', 'MG3 7.62mm'], blurb: '车长露头打的，能撩飞机' },
       { id: 'mine', label: '扫雷滚筒', w: 8, color: '#8f8a6a',
         models: ['PT-54 滚筒', 'M1 扫雷辊', 'KMT-5 扫雷具'], blurb: '前面挂个大滚筒压雷' },
@@ -649,7 +649,7 @@ ul{list-style:none}
         models: ['FG1250 红外灯', 'L-2 探照灯', '夜战照明灯'], blurb: '夜间照明，也把自己照出来' },
       { id: 'laser', label: '激光告警器', w: 10, color: '#6a7f9e',
         models: ['LWR 激光告警', '「窗帘」告警系统', 'Shtora-1 光电干扰'], blurb: '被激光照射会报警' },
-      { id: 'drone', label: '无人机侦察舱', w: 6, color: '#6a8fa8',
+      { id: 'drone', label: '无人机侦察舱', w: 6, color: '#6a8fa8', fire: 3,
         models: ['小型侦察无人机', '系留观测气球', '光电侦察桅杆'], blurb: '放小飞机开眼' },
       { id: 'bridge', label: '架桥套件', w: 5, color: '#8a8a5a',
         models: ['MTU 架桥车', '剪刀桥', '轻型冲击桥'], blurb: '能自己架桥过沟' },
@@ -691,11 +691,11 @@ ul{list-style:none}
     ]},
     coax: { title: '同轴武器', sub: '主炮旁边还架着什么', items: [
       { id: 'none', label: '无', w: 16, color: '#6f7d76', blurb: '就一门炮' },
-      { id: 'mg', label: '7.62 机枪', w: 42, color: '#7a8a7a',
+      { id: 'mg', label: '7.62 机枪', w: 42, color: '#7a8a7a', fire: 0.5,
         models: ['DT 同轴机枪', 'MG34 同轴机枪', 'M1919A4 机枪', 'Type 74 机枪'], blurb: '清障碍、打步兵' },
-      { id: 'hmg', label: '12.7 高机', w: 28, color: '#8a8a6a',
+      { id: 'hmg', label: '12.7 高机', w: 28, color: '#8a8a6a', fire: 1.5,
         models: ['DShK 高机', 'M2HB 高机', 'NSVT 高机', 'L21A1 高机'], blurb: '能打轻装甲' },
-      { id: 'cannon', label: '20mm 机炮', w: 14, color: '#8a7a6a',
+      { id: 'cannon', label: '20mm 机炮', w: 14, color: '#8a7a6a', fire: 3,
         models: ['KwK 30 机炮', 'M168 机炮', 'Type 96 机炮'], blurb: '副炮，打脆皮很爽' }
     ]},
     engine: { title: '动力系统', sub: '它靠什么跑起来', items: [
@@ -1135,11 +1135,28 @@ ul{list-style:none}
     var tRot = Math.round(rand(pick.turret ? pick.turret.tr : [10, 20], R) * (pick.tdrive ? pick.tdrive.k : 1));
 
     /* ---- 绝对能力 ---- */
+    /* 特殊武器对火力的贡献：导弹类对小口径主炮的提升最大（口径越小，相对收益越高） */
+    var specFire = 0, seenSpec = {};
+    for (var sf = 0; sf < specList.length; sf++) {
+      var sp0 = specList[sf];
+      if (!sp0.fire) continue;
+      var rep = seenSpec[sp0.id] ? 0.6 : 1;      // 重复抽到同一件的边际收益递减
+      seenSpec[sp0.id] = 1;
+      var bonus = sp0.fire;
+      if (sp0.id === 'atgm') {
+        // 20mm 主炮时导弹几乎是全部火力来源，105mm 以上只算锦上添花
+        bonus *= 1 + Math.max(0, (105 - mm) / 105) * 0.55;
+      }
+      specFire += bonus * rep;
+    }
+    var coaxFire = (pick.coax && pick.coax.fire) ? pick.coax.fire : 0;
+    var extraFire = specFire + coaxFire;
+
     var calScore = clamp(Math.log(mm / 15) / Math.log(455 / 15) * 100, 0, 100);
     var penScore = clamp(penMain / 620 * 100, 0, 100);
     var stabBonus = pick.stab ? (pick.stab.id === 'two' ? 8 : pick.stab.id === 'none' ? 0 : 4) : 0;
     var fireAbs = clamp(calScore * 0.30 + penScore * 0.54 + (pick.fcs ? pick.fcs.fire : 0)
-      + stabBonus + (isAuto ? 5 : 0) + (eraLayers || hasCage ? 0 : 0), 0, 100);
+      + stabBonus + (isAuto ? 5 : 0) + extraFire, 0, 100);
     var mobAbs = clamp(pt * 4.0 * trackK + susK * 3, 0, 100);
     var armorAbs = clamp((upper * 0.5 + turretF * 0.3 + side * 0.2) / 7, 0, 100);
 
@@ -1166,7 +1183,7 @@ ul{list-style:none}
       total: Math.round(total),
       power: Math.round(power), optBr: r1(optBr), brDiff: r1(diff),
       brTag: diff >= 1.2 ? '高 BR 挨打' : diff <= -1.2 ? '低 BR 屠杀' : '分房正常',
-      crew: crewN,
+      crew: crewN, extraFire: Math.round(extraFire),
       fireName: (pick.nation ? pick.nation.label : '') + ' ' + mm + 'mm ' + (pick.barrel ? pick.barrel.label : ''),
       ammoN: ammoList.length, specN: specList.length, protN: protList.length
     };
@@ -1318,7 +1335,8 @@ ul{list-style:none}
         ['俯角', s.dep + '°'],
         ['仰角', '+' + s.ele + '°'],
         ['稳定器', pick.stab.label],
-        ['火控', pick.fcs.label]
+        ['火控', pick.fcs.label],
+        ['特殊武器加成', s.extraFire ? ('+' + s.extraFire + ' 火力') : '无']
       ]) },
       { group: '机动', rows: [
         ['动力', pick.engine.label],
@@ -1618,7 +1636,8 @@ ul{list-style:none}
     var want = -seg.mid;
     var cur = state.rot;
     var delta = ((want - cur) % TAU + TAU) % TAU;
-    var turns = 5 + Math.random() * 2.4;
+    /* 圈数必须是整数：小数圈会让 TAU*turns 不是整圈，落点被随机带偏（最多 144°） */
+    var turns = 5 + Math.floor(Math.random() * 3);   // 5 / 6 / 7 整圈
     return cur + delta + TAU * turns;
   }
 
@@ -1678,7 +1697,7 @@ ul{list-style:none}
     });
   }
 
-  function updateHub() {
+  function updateHub(picked) {
     var idx = $('hubIdx'), t = $('hubTitle'), sub = $('hubSub'), tip = $('tip');
     if (state.step >= N) {
       idx.textContent = '已完成';
@@ -1688,10 +1707,18 @@ ul{list-style:none}
       return;
     }
     var s = opAt(state.step);
-    idx.textContent = '第 ' + (state.step + 1) + ' / ' + N + ' 项';
-    t.textContent = s.title;
-    sub.textContent = '点击抽取';
-    tip.textContent = s.sub;
+    if (picked) {
+      // 刚抽完：中心显示这一项的结果，指针也正指着对应扇区
+      idx.textContent = '第 ' + state.step + ' / ' + N + ' 项 · 已抽';
+      t.textContent = picked.label;
+      sub.textContent = '点击抽取下一项';
+      tip.textContent = '下一项：' + s.title;
+    } else {
+      idx.textContent = '第 ' + (state.step + 1) + ' / ' + N + ' 项';
+      t.textContent = s.title;
+      sub.textContent = '点击抽取';
+      tip.textContent = s.sub;
+    }
   }
 
   function setBusy(b) {
@@ -1708,23 +1735,44 @@ ul{list-style:none}
 
     var op = opAt(state.step);
     if (!op) { if (done) done(); return; }
+
+    /* 换盘只发生在「下一次开始抽取」这一刻：
+       上一轮的结果会一直冻结在指针下，直到这里才切换成新盘。 */
     var cands = WT.candidatesFor(op, state.ctxState);
     state.layout = buildLayout(cands);
     state.highlight = -1;
 
+    /* 先抽，再按 item.id 在盘面上定位落点（不依赖两个数组的顺序一致，杜绝错位） */
     var res = WT.rollStep(op, state.ctxState);
-    var to = targetRotation(res.index);
+    var hitIdx = -1;
+    for (var i = 0; i < state.layout.length; i++) {
+      if (state.layout[i].item.id === res.item.id) { hitIdx = i; break; }
+    }
+    if (hitIdx < 0) hitIdx = res.index;
+    res.index = hitIdx;
+    var to = targetRotation(hitIdx);
     var from = state.rot;
+    if (window.__WT_WHEEL__) {
+      window.__WT_WHEEL__.lastTarget = {
+        idx: hitIdx, itemId: res.item.id,
+        start: state.layout[hitIdx].start, mid: state.layout[hitIdx].mid,
+        angle: state.layout[hitIdx].angle,
+        wantDeg: ((-state.layout[hitIdx].mid % TAU + TAU) % TAU) * 180 / Math.PI,
+        toDeg: (((to % TAU) + TAU) % TAU) * 180 / Math.PI,
+        fromDeg: from * 180 / Math.PI, layoutLen: state.layout.length
+      };
+    }
 
     state.phase = 'spin';
     setBusy(true);
     Sfx.ensure();
 
-    var prevHi = indexAtPointer();
+    var prevHi = -1;   // 新盘首帧不触发 tick
     animate(from, to, dur || 3200, function (v) {
       state.rot = v % TAU;
       var hi = indexAtPointer();
-      if (hi !== prevHi) { prevHi = hi; Sfx.tick(); }
+      if (prevHi >= 0 && hi !== prevHi) Sfx.tick();
+      prevHi = hi;
       draw();
     }, function () {
       state.rot = ((to % TAU) + TAU) % TAU;
@@ -1758,19 +1806,15 @@ ul{list-style:none}
     state.step++;
     renderSteps();
     renderAttrs(op.key);
-    updateHub();
+    updateHub(res.item);
 
     if (res.note) toast(res.note, true);
 
-    if (state.step < N) {
-      var next = opAt(state.step);
-      state.layout = buildLayout(WT.candidatesFor(next, state.ctxState));
-      state.highlight = -1;
-      state.rot = state.rot % TAU;
-      draw();
-    } else {
-      finish();
-    }
+    /* 关键：这里【不】切换盘面、不重绘。
+       指针与高亮冻结在刚抽中的扇区上，属性面板显示的也是这一项，
+       所以「指针停的地方」= 「显示的数据」。
+       下一次点击抽取（spinOnce 开头）才会换盘。 */
+    if (state.step >= N) finish();
   }
 
   function rollAll() {
@@ -2089,6 +2133,24 @@ ul{list-style:none}
     // 等字体/布局稳定再量一次
     setTimeout(resize, 120);
   }
+
+  /* 只读调试钩子：供自动化验收核对「指针落点 == 显示数据」 */
+  window.__WT_WHEEL__ = {
+    getState: function () {
+      return {
+        step: state.step,
+        rot: state.rot,
+        highlight: state.highlight,
+        phase: state.phase,
+        planLen: N,
+        layoutIds: state.layout.map(function (s) { return s.item.id; }),
+        layoutLabels: state.layout.map(function (s) { return s.item.label; }),
+        pointerIndex: indexAtPointer()
+      };
+    },
+    opKey: function (i) { var o = opAt(i); return o ? o.key : null; },
+    opWheel: function (i) { var o = opAt(i); return o ? o.wheel : null; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
